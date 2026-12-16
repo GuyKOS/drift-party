@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Drift Party</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./race/race.css">
+<canvas id="view"></canvas>
+<div id="loading">Loading garage&hellip;</div>
+<main id="garage" hidden>
+  <section class="showroom">
+    <div id="venue"></div>
+    <div id="stage"></div>
+    <div class="caption"><strong id="ride-name"></strong><button id="rotate" aria-label="Rotate preview">&#8635;</button></div>
+    <section class="grid-room">
+      <header>Starting grid <button id="solo-now" hidden>Race solo now</button><span id="ready-count" role="status">Connecting...</span></header>
+      <div id="lineup"></div>
+    </section>
+  </section>
+  <section class="choices">
+    <h1>Garage</h1>
+    <h2>Vehicle</h2><div id="rides" class="tiles"></div>
+    <h2 id="driver-label">Driver</h2><div id="faces" class="tiles"></div>
+    <button id="go" disabled>Connecting?</button>
+    <small id="room-note" class="room-note">Live garage &middot; Each player races bots separately</small>
+  </section>
+</main>
+<div id="hud" hidden>
+  <div id="place-box" class="panel"><small>POSITION</small><b><span id="place">1</span><i id="field"> / 8</i></b><small>LAP</small><b><span id="lap">1</span><i> / 3</i></b></div>
+  <canvas id="minimap" width="220" height="150" aria-hidden="true"></canvas>
+  <div id="timer" class="panel"><small>RACE TIME</small><b id="time">0:00.000</b><small id="best">BEST LAP —</small></div>
+  <ol id="order" class="panel" aria-label="Running order"></ol>
+  <div id="speedo" aria-label="Speed"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"/><circle id="speed-arc" class="arc" cx="50" cy="50" r="42"/></svg><b id="speed">0</b><small>KM/H</small></div>
+  <div id="boost-ready" role="status" hidden>BOOST READY</div>
+  <button id="turbo" disabled><span id="turbo-label">DRIFT 0%</span><span class="meter"><span id="charge"></span></span><b id="boost-key">E</b></button>
+  <div id="finish-place" role="status" hidden><small>FINISH</small><strong id="finish-number"></strong><span id="finish-clock"></span></div>
+  <div id="finish-status" hidden></div>
+  <div id="watch-name" role="status" hidden></div>
+  <nav id="spectate" hidden aria-label="Spectator camera">
+    <button id="watch-prev" aria-label="Previous racer" title="Previous racer (Left)">&#8249;</button>
+    <button id="watch-next" title="Next racer (Right)">Watch racers</button>
+    <button id="watch-forward" aria-label="Next racer" title="Next racer (Right)">&#8250;</button>
+    <button id="watch-self" hidden title="Your kart (Home)">My kart</button>
+  </nav>
+  <div id="wrong" hidden>WRONG WAY</div>
+  <div id="count" hidden></div>
+  <div id="touch" aria-hidden="true">
+    <button id="t-left">◀</button><button id="t-right">▶</button>
+    <button id="t-brake">BRAKE</button>
+    <button id="t-drift">DRIFT</button>
+  </div>
+  <button id="pause" class="panel" aria-label="Pause race">&#8545; &nbsp; Pause</button>
+  <dialog id="menu" aria-labelledby="menu-title">
+    <h1 id="menu-title">Race paused</h1>
+    <div id="courses"></div>
+    <button id="resume">Resume</button>
+    <button id="restart">Restart race</button> <button id="change">Garage</button>
+  </dialog>
+  <section id="results" hidden>
+    <section id="cup" hidden>
+      <div id="cup-label"></div>
+      <div id="podium"></div>
+      <div id="cup-table"></div>
+      <p id="cup-rule"></p>
+      <button id="cup-next"></button>
+    </section>
+    <h1 id="result-title">Finished!</h1>
+    <ol id="result-list"></ol>
+    <p id="record"></p><button id="tracks">Menu</button> <button id="again">Race again</button>
+  </section>
+  <p id="help">W/↑ accelerate · S/↓ brake/reverse · A D/← → steer · Space/Shift drift &middot; E boost when full · R back on track · C camera</p>
+</div>
+<script type="module" src="./race/main.ts"></script>
+</html>
