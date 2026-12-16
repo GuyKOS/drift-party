@@ -16,13 +16,32 @@ import { loadKart, type KartModel } from './kart-model';
 import { raceFeatures } from './race-features';
 import { drivingEffects } from './driving-effects';
 import { buildTownWorld } from './town-world';
+import { createAudio } from './audio';
 
 const params = new URLSearchParams(location.search);
 const courses = [CIRCUIT,SNOW].map(track=>({
   id:track===SNOW?'snow':'circuit',name:track.name,track,build:buildTownWorld
 }));
 const loading = document.getElementById('loading')!;
+// ---- sound: starts on the first tap or key (browsers need one), M or the speaker button mutes ----
+const audio = createAudio();
+const soundButton = document.getElementById('sound') as HTMLButtonElement;
+const showMute = () => { soundButton.classList.toggle('off', audio.muted); soundButton.innerHTML = audio.muted ? '&#128263;' : '&#128266;'; };
+showMute();
+soundButton.onclick = () => { audio.unlock(); audio.toggleMute(); showMute(); soundButton.blur(); };
+for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, () => audio.unlock(), { capture: true });
+addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !(e.target instanceof HTMLInputElement)) { audio.toggleMute(); showMute(); } });
+audio.music('garage');
 const online = !!onlineSession;
+// Deployed, the game is played only through NAKA Lite: opened directly (no session), there is no practice race,
+// no Race again and no garage to go back to, only a note. On this computer or the local network it still practises.
+const devHost = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]$)|\.local$/.test(location.hostname) || location.hostname === '';
+if (!online && !devHost) {
+  const note = document.createElement('p');
+  note.textContent = 'Drift Party is played on NAKA Lite. Open it from your NAKA Lite party.';
+  loading.replaceChildren(note);
+  await new Promise(() => {});
+}
 let net: Net | undefined;
 if (online) {
   // The first screen is up: the platform can take its loading cover away and show ours.
@@ -91,6 +110,7 @@ const worldLoading = net ? course.build(track) : undefined;
 const raceStarting = net ? waitForStart(net) : undefined;
 const selection = await garage(renderer, course.name, course.id, previewCup || (!localRace && !net) || params.has('continue'), net?.lobby);
 loading.textContent = 'Loading track...';
+audio.music(null);
 const world = await (worldLoading ?? course.build(track));
 // Online: the field the server made (people first, then bots), as the race starts.
 const firstState = await raceStarting;
@@ -475,38 +495,37 @@ function showCup(order:number[]) {
     else sessionStorage.setItem(key,JSON.stringify(round));
   } catch { $('record').textContent+=' / Cup storage unavailable';return; }
   $('cup').hidden=false;
-  $('podium').replaceChildren();
+  $('cup-you').textContent='';
   $('cup-table').replaceChildren();
-  $('cup-label').textContent=first?'GRAND PRIX  /  FINAL STANDINGS':'GRAND PRIX  /  1 OF 2';
+  $('cup-label').textContent=first?'GRAND PRIX  /  FINAL':'GRAND PRIX  /  RACE 1 OF 2';
   if(previewCup)$('cup-label').textContent='PREVIEW / GRAND PRIX FINAL';
   $('cup-next').textContent=previewCup?'Back to garage':first?'New Grand Prix':'Next: '+other.name;
   $('cup-next').onclick=()=>{location.search=previewCup?'?track='+course.id:'?track='+other.id+'&continue';};
-  $('cup-rule').textContent='12 to 1 pts per race | DNF 0 | Ties: total time, then final race';
+  results.classList.toggle('final',!!first);
   if(!first)return;
+  // Final: just each driver's time on the two courses and the place they add up to (lowest total time wins).
   const table=cupTable(first,round);
-  for(const rank of [2,1,3]){
-    const row=table[rank-1];
-    const block=document.createElement('div');
-    block.className='place-'+rank;
-    block.innerHTML='<strong>'+DRIVERS[row.id].name+'</strong><small>'+row.total+' pts</small><b>'+rank+'</b>';
-    $('podium').append(block);
-  }
-  const head=document.createElement('div');
-  for(const label of ['Driver',other.name,course.name,'Pts']){
+  const place=table.findIndex(r=>r.id===YOU)+1;
+  $('cup-you').textContent=place===1?'You win the Grand Prix!':'You placed '+place+(['st','nd','rd'][place-1]??'th');
+  const time=(ms:number|null)=>ms===null?'DNF':clock(ms/1000);
+  const cells=(row:HTMLElement,texts:string[])=>texts.forEach(text=>{
     const cell=document.createElement('span');
-    cell.textContent=label;
-    head.append(cell);
-  }
+    cell.textContent=text;
+    row.append(cell);
+  });
+  const head=document.createElement('div');
+  cells(head,['#','Driver',other.name,course.name]);
   $('cup-table').append(head);
-  table.forEach(({id,a,b,total},i)=>{
+  table.forEach(({id,a,b},i)=>{
     const row=document.createElement('div');
     if(id===YOU)row.className='me';
-    row.innerHTML='<span>'+(i+1)+'. '+DRIVERS[id].name+'</span><span>'+(a||'DNF')+'</span><span>'+(b||'DNF')+'</span><b>'+total+'</b>';
+    // Names are text only, never HTML.
+    cells(row,[String(i+1),DRIVERS[id].name,time(a),time(b)]);
     $('cup-table').append(row);
   });
-  $('result-title').textContent=course.name+' / '+$('result-title').textContent;
 }
 function showResults() {
+  audio.music('results');
   const order = standings(karts);
   const place = order.indexOf(YOU) + 1;
   $('result-title').textContent = karts[YOU].finished === null ? 'Time up!' : place === 1 ? '#1 You win!' : 'You finished ' + place + (['st', 'nd', 'rd'][place - 1] ?? 'th');
@@ -533,6 +552,7 @@ function showResults() {
     } catch { $('record').textContent = 'Race time · ' + clock(elapsed); }
   }
   $('pause').hidden = true;
+  results.classList.remove('final');
   showCup(order);
   if (net) $('again').focus({ preventScroll: true });
   results.hidden = false;
@@ -549,6 +569,7 @@ function bestRace(id: string) {
 const menu = $('menu') as HTMLDialogElement;
 function openMenu() {
   if (menu.open) return;
+  audio.pause(true);
   keys.clear();
   boostTap = false;
   held.left = held.right = held.brake = held.drift = false;
@@ -591,9 +612,10 @@ if (net) {
   $('pause').hidden = true;
   wirePlatformResult(net.endFlow, $('again') as HTMLButtonElement, ['tracks', 'cup-next'].map(id => $(id) as HTMLButtonElement));
 }
-menu.onclose = () => { last = performance.now(); ($('pause') as HTMLElement).blur(); };
+menu.onclose = () => { last = performance.now(); ($('pause') as HTMLElement).blur(); audio.pause(false); };
 menu.onkeydown = e => { if (e.code === 'KeyP' && !e.repeat) menu.close(); };
 document.addEventListener('visibilitychange', () => {
+  audio.pause(document.hidden || menu.open);
   if (!document.hidden) last = performance.now();
   if (document.hidden && phase !== 'done' && !warp && !overview && !online) openMenu();
 });
@@ -705,7 +727,7 @@ if (net && firstState) {
 placeCamera(0, true);
 const count = $('count');
 let ready = false;
-let acc = 0, last = performance.now();
+let acc = 0, last = performance.now(), lastBeep = -1;
 renderer.setAnimationLoop(now => {
   const elapsed = Math.max(0, (now - last) / 1000);
   const frame = Math.min(elapsed, 0.1);
@@ -765,6 +787,12 @@ renderer.setAnimationLoop(now => {
   const left = raceStart - time;
   count.hidden = !(left > -0.8);
   count.textContent = left > 0 ? String(Math.ceil(left)) : 'GO!';
+  // A beep for each number shown, a higher one at GO; the course's music from GO.
+  const shown = left > 0 ? Math.ceil(left) : 0;
+  if (shown !== lastBeep && shown <= 3 && left > -0.5 && phase !== 'done' && !overview) audio.countdown(shown === 0);
+  lastBeep = shown;
+  if (phase === 'racing') audio.music(winter ? 'snow' : 'harbor');
+  audio.drive(karts[YOU], phase === 'racing' && karts[YOU].finished === null && !overview);
   interpolatePoses(acc / STEP);
   const fade = Math.exp(-10 * frame);
   visual.forEach((k, i) => {

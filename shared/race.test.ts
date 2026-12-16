@@ -407,11 +407,12 @@ test('Snowbell: all four crossings have an elevated road above a flat underpass'
 });
 
 import { cupTable } from './cup';
-test('Grand Prix counts both races, breaks ties by time then final place, and awards zero for DNF',()=>{
+test('Grand Prix ranks by total time over both courses, finishers of both first, ties by the final race',()=>{
   const first={id:'snow',order:[0,1,2],times:[100,120,null]};
-  const last={id:'circuit',order:[1,0,2],times:[110,100,null]};
-  const table=cupTable(first,last);
-  assert.deepEqual(table.map(r=>[r.id,r.total]),[[0,5],[1,5],[2,0]]);
+  const last={id:'circuit',order:[1,0,2],times:[110,100,90]};
+  // 0: 210, 1: 220, 2: one race only (DNF on the first course), so last despite the best single time.
+  assert.deepEqual(cupTable(first,last).map(r=>[r.id,r.total]),[[0,210],[1,220],[2,90]]);
   last.times[0]=120;
-  assert.equal(cupTable(first,last)[0].id,1);
+  // 0 and 1 both at 220: the final race's order (1 ahead) decides.
+  assert.deepEqual(cupTable(first,last).map(r=>r.id),[1,0,2]);
 });

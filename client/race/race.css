@@ -243,19 +243,34 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1b33; col
 #gate-reward { position:absolute; top:22%; left:50%; transform:translateX(-50%) skew(-7deg); padding:6px 16px; border-bottom:3px solid currentColor; background:#101830df; font-size:clamp(14px,2vw,25px); font-weight:950; white-space:nowrap; }
 
 #cup-label { color:#9deaff; font-size:12px; font-weight:900; letter-spacing:.12em; }
-#results #cup-next { width:100%; font-size:16px; padding:9px; margin-bottom:16px; }
-#cup-rule { color:#c7c7de; font-size:12px; margin:9px 0; }
-#podium:not(:empty) { display:flex; align-items:end; gap:4px; margin:14px 0 10px; }
-#podium div { flex:1; display:grid; font-size:18px; font-weight:900; color:var(--medal); }
-#podium small { color:white; font-size:13px; }
-#podium b { background:linear-gradient(var(--medal),color-mix(in srgb,var(--medal) 62%,#342038)); border-radius:9px 9px 2px 2px; margin-top:5px; height:var(--step); color:#171729; font-size:26px; }
-.place-1 { --step:68px; --medal:#ffda68; }
-.place-2 { --step:49px; --medal:#cde5ff; }
-.place-3 { --step:36px; --medal:#ff9e6c; }
-#cup-table>div { display:grid; grid-template-columns:1.1fr 1fr 1fr .5fr; align-items:center; padding:4px 7px; font-weight:700; font-variant-numeric:tabular-nums; }
+#results #cup-next { width:100%; font-size:16px; padding:9px; margin-bottom:12px; }
+#results #cup-you { margin:8px 0 10px; color:#ffdf7b; font-size:clamp(22px,6.5vw,30px); }
+#results #cup-you:empty { display:none; }
+#cup-table:not(:empty) { margin-bottom:12px; }
+#cup-table>div { display:grid; grid-template-columns:1.6em minmax(0,1fr) auto auto; column-gap:20px; align-items:center; padding:4px 8px; font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
 #cup-table>div:first-child { color:#bfc8ea; font-size:11px; }
-#cup-table>div>:first-child { text-align:left; }
+#cup-table>div>:nth-child(-n+2) { text-align:left; }
+#cup-table>div>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #cup-table>div:nth-child(even) { background:#ffffff0d; }
 #cup-table .me { color:#ffdf7b; outline:1px solid; border-radius:6px; }
-#cup-table b { color:#9deaff; }
-#results:has(#podium:not(:empty)) h1 { border-top:1px solid #ffffff26; padding-top:14px; font-size:18px; }
+/* The Grand Prix final is the whole summary: the last race's own list and title step aside. */
+#results.final :is(#result-title, #result-list, #record) { display:none; }
+/* A short landscape phone: tighter rows and smaller buttons, so the final fits without scrolling. */
+@media (max-height: 500px) {
+  #cup-table>div { padding:0 8px; font-size:12px; line-height:16px; }
+  #results #cup-you { font-size:17px; margin:0 0 3px; }
+  #results #cup-next { min-height:36px; padding:6px; margin-bottom:0; }
+  #results.final #tracks { display:none; }
+  #results.final #again { min-height:36px; padding:4px 20px; font-size:15px; }
+  #results.final #cup-next { margin-bottom:6px; }
+  body:has(#results:not([hidden])) #sound { top: auto; bottom: 10px; left: 10px; transform: none; }
+}
+/* No scrollbars anywhere: panels still scroll by wheel or touch if a small screen needs it. */
+#results, #menu, #garage, .choices, #lineup { scrollbar-width:none; }
+:is(#results, #menu, #garage, .choices, #lineup)::-webkit-scrollbar { display:none; }
+
+/* Sound on/off: above the garage and the race, small, top centre. */
+#sound { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #ffffff44; background: #17172ccc; color: white; font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
+#sound.off { opacity: 0.6; }
+/* In the garage the top is the course header: bottom left instead. */
+body:has(#garage:not([hidden])) #sound { top: auto; bottom: 10px; left: 10px; transform: none; }

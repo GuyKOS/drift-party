@@ -6,6 +6,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./race/race.css">
 <canvas id="view"></canvas>
+<button id="sound" aria-label="Sound on/off (M)" title="Sound (M)">&#128266;</button>
 <div id="loading">Loading garage&hellip;</div>
 <main id="garage" hidden>
   <section class="showroom">
@@ -59,9 +60,8 @@
   <section id="results" hidden>
     <section id="cup" hidden>
       <div id="cup-label"></div>
-      <div id="podium"></div>
+      <h1 id="cup-you"></h1>
       <div id="cup-table"></div>
-      <p id="cup-rule"></p>
       <button id="cup-next"></button>
     </section>
     <h1 id="result-title">Finished!</h1>

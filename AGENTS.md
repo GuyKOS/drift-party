@@ -6,7 +6,8 @@ on the **NAKA Lite** platform inside an iframe. Talk to the user in Thai; code, 
 ## State right now
 
 - `client/index.html` is the race page; the old tap-button placeholder is gone. The page has two modes:
-  - **Practice** (no `?session`): the garage, then you against the bots, run entirely in the page. There are two
+  - **Practice** (no `?session`, and only on localhost or a private-network address; deployed, a direct link shows
+    only "play it on NAKA Lite"): the garage, then you against the bots, run entirely in the page. There are two
     courses, Harbor Grand Prix (`circuit`) and Snowbell Circuit (`snow`), with 12 karts each, and a two-race Grand
     Prix (`shared/cup.ts`).
   - **NAKA Lite** (`?session=...#token=...`): the game server runs one race per session (`shared/race.ts`).
