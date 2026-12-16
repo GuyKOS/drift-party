@@ -18,7 +18,8 @@ export type ServerMessage =
    * You are in. `seat` is your kart. Sent again after a reconnect. `leg`: which race of the match this is (0-based) of
    * `legs`; `past`: the races already run (course, order and times), for the summary at the end.
    */
-  | { t: 'joined'; resume: string; seat: number; course: CourseId; leg: number; legs: number; past: Round[] }
+  /** `started`: the race was already under way (or over) when you joined: no garage, straight back into it. */
+  | { t: 'joined'; resume: string; seat: number; course: CourseId; leg: number; legs: number; past: Round[]; started: boolean }
   /**
    * The race just ended, and the match goes on: the next race is on `course`. The page shows this race's result,
    * then reloads into the next race (its seat comes back with the resume token) after `in` ms.

@@ -73,6 +73,8 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
     seat: number; course: CourseId; endFlow: typeof endFlow;
     /** Which race of the match this is (0-based), of `legs`, and the races already run. */
     leg: number; legs: number; past: Round[];
+    /** The race had already started when this page joined (a reload or a re-entry): no garage. */
+    started: boolean;
     /** The match goes on after this race: `course` next, the page should move on in `inMs`. */
     onNext(next: (course: CourseId, inMs: number) => void): void;
     /** Reloads this page into the next race of the match, keeping its seat. */
@@ -108,7 +110,7 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
               joined = true;
               resolve({
                 seat: message.seat, course: message.course, endFlow, lobby: lobbyControls,
-                leg: message.leg, legs: message.legs, past: message.past,
+                leg: message.leg, legs: message.legs, past: message.past, started: message.started,
                 onNext(next) { onNext = next; },
                 reloadForNext() {
                   // Only this page (the game's own frame) navigates; never the platform around it.

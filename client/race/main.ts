@@ -110,8 +110,10 @@ const worldLoading = net ? course.build(track) : undefined;
 const raceStarting = net ? waitForStart(net) : undefined;
 // The second race of a match on the platform: no garage (the pick stays), straight to the grid.
 const laterLeg = !!net && net.leg > 0;
-if (laterLeg) audio.music(null);
-const selection = await garage(renderer, course.name, course.id, previewCup || (!localRace && !net) || params.has('continue') || laterLeg, laterLeg ? undefined : net?.lobby);
+// Back into a race that is already under way (a reload, or opened again from the lobby): no garage, the kart stays.
+const rejoined = !!net && net.started;
+if (laterLeg || rejoined) audio.music(null);
+const selection = await garage(renderer, course.name, course.id, previewCup || (!localRace && !net) || params.has('continue') || laterLeg || rejoined, laterLeg || rejoined ? undefined : net?.lobby);
 loading.textContent = 'Loading track...';
 audio.music(null);
 const world = await (worldLoading ?? course.build(track));
@@ -375,7 +377,10 @@ function updateRanks(order:number[]){
   camera.updateMatrixWorld();
   const focal=innerHeight*camera.projectionMatrix.elements[5]*.5;
   const labels:{x:number,y:number,size:number}[]=[];
-  const byDistance=[0,1,2,3].sort((a,b)=>
+  // The top four get a number; a smaller field (only people race) has fewer, and the spare numbers hide.
+  const shown=Math.min(podium.length,order.length);
+  for(let i=shown;i<podium.length;i++)podium[i].visible=false;
+  const byDistance=Array.from({length:shown},(_,i)=>i).sort((a,b)=>
     camera.position.distanceToSquared(models[order[a]].group.position)-
     camera.position.distanceToSquared(models[order[b]].group.position));
   for(const index of byDistance){

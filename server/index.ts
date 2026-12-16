@@ -157,7 +157,7 @@ function join(ws: WebSocket, room: Room, seat: number, look: unknown) {
   room.firstJoin ||= Date.now();
   if (room.leg === 0 && room.race.phase === 'waiting' && look) Object.assign(room.race.drivers[seat], lookOf(look));
   if (room.leg > 0) room.loaded.add(seat);
-  send(ws, { t: 'joined', resume, seat, course: room.race.course, leg: room.leg, legs: LEGS, past: room.past });
+  send(ws, { t: 'joined', resume, seat, course: room.race.course, leg: room.leg, legs: LEGS, past: room.past, started: room.race.phase !== 'waiting' });
   if (room.leg === 0 && room.race.phase === 'waiting') {
     broadcastDrivers(room);
     broadcastLobby(room);
