@@ -8,7 +8,7 @@ import { createNakaPlatform, fileResultStore } from '../docs/game-kit/naka-platf
 import type { Input } from '../shared/kart';
 import type { ServerMessage } from '../shared/protocol';
 import type { Round } from '../shared/cup';
-import { BOT_NAMES, createRace, gridSize, LEGS, legOf, matchResults, MAX_HUMANS, nextLeg, otherCourse, packInput, packKart, startRace, STEP, stepRace, unpackInput, type CourseId, type Race } from '../shared/race';
+import { createRace, gridSize, LEGS, legOf, matchResults, MAX_HUMANS, nextLeg, otherCourse, packInput, packKart, startRace, STEP, stepRace, unpackInput, type CourseId, type Race } from '../shared/race';
 
 // PLATFORM=naka: players come from the NAKA Lite lobby with a launch token. Unset: open /?session=<any name> in a
 // few tabs for a local test race (practice without ?session runs in the page and needs no server).
@@ -41,7 +41,7 @@ const INTERMISSION_MS = 8_000;
 const LEG_LOAD_MS = 30_000;
 /** Keep a finished room this long, so a reload still shows the result. */
 const KEEP_ENDED_MS = 600_000;
-/** Local test rooms: up to this many people; seats nobody took become bots at the start. */
+/** Local test rooms: up to this many people. */
 const LOCAL_MAX = 4;
 /** Send the race every this many steps (20 a second). */
 const SEND_EVERY = 3;
@@ -216,16 +216,12 @@ function lobbyMessage(room: Room, seat: number, msg: { t: string; ready?: unknow
   broadcastLobby(room);
 }
 
-/** Into the race: people who did not pick get a random kart and driver; a test room gives its empty seats to bots. */
+/** Into the race: people who did not pick get a random kart and driver. There are no bots: only people race. */
 function begin(room: Room, now: number) {
   const { race } = room;
   race.drivers.forEach((driver, seat) => {
     if (!driver.human) return;
-    if (room.local && !room.sockets.has(seat)) {
-      Object.assign(driver, { human: false, name: BOT_NAMES[BOT_NAMES.length - 1 - seat], vehicle: 0, driver: seat % 4 });
-      race.inputs[seat] = null;
-      race.ghost[seat] = false;
-    } else if (!room.chosen[seat]) Object.assign(driver, { vehicle: randomInt(2), driver: randomInt(4) });
+    if (!room.chosen[seat]) Object.assign(driver, { vehicle: randomInt(2), driver: randomInt(4) });
   });
   startRace(race);
   room.clock = room.startedAt = now;

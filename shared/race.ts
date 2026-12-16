@@ -42,10 +42,14 @@ export type Race = {
   time: number;
 };
 
-/** Humans first (kart 0..n-1, by seat), then bots. People start at the back, in an order `random(n)` shuffles. */
-export function createRace(course: CourseId, humans: { name: string; vehicle: number; driver: number }[], random: (n: number) => number): Race {
-  const track = COURSES[course], size = gridSize(course);
-  if (humans.length < 1 || humans.length > Math.min(size, MAX_HUMANS)) throw new RangeError('A race has 1-' + Math.min(size, MAX_HUMANS) + ' people.');
+/**
+ * One kart for each person (kart n is seat n), on the grid in an order `random(n)` shuffles. With `bots`, bots fill the
+ * rest of the grid (`gridSize`); matches have none, only people race.
+ */
+export function createRace(course: CourseId, humans: { name: string; vehicle: number; driver: number }[], random: (n: number) => number, bots = false): Race {
+  const track = COURSES[course];
+  if (humans.length < 1 || humans.length > Math.min(gridSize(course), MAX_HUMANS)) throw new RangeError('A race has 1-' + Math.min(gridSize(course), MAX_HUMANS) + ' people.');
+  const size = bots ? gridSize(course) : humans.length;
   const drivers: Driver[] = [];
   for (let i = 0; i < size; i++) {
     const h = humans[i];
@@ -73,8 +77,7 @@ export const LEGS = 2;
 export const otherCourse = (course: CourseId): CourseId => (course === 'circuit' ? 'snow' : 'circuit');
 
 /**
- * The next race of the match: the same drivers in the same karts (people keep their pick, a test room's bots stay
- * bots), on `course`, waiting for the start. People start at the back again, in a new random order.
+ * The next race of the match: the same drivers in the same karts (people keep their pick, bots stay bots), on `course`, waiting for the start. People start at the back again, in a new random order.
  */
 export function nextLeg(prev: Race, course: CourseId, random: (n: number) => number): Race {
   const track = COURSES[course];
@@ -107,7 +110,7 @@ export function legOf(race: Race): Round {
 /**
  * The whole match's result for the people: the order over both races (more races finished first, then the lower total
  * time, then the last race's order; see shared/cup.ts), ranked 1..n among the people only. `score`: race points added
- * over both races (first of 12 gets 12, last 1, did not finish 0). By seat.
+ * over both races (first of n karts gets n, last 1, did not finish 0). By seat.
  */
 export function matchResults(first: Round, last: Round, drivers: Driver[]): { seat: number; rank: number; score: number }[] {
   const points = (round: Round, id: number) => (round.times[id] === null ? 0 : round.order.length - round.order.indexOf(id));
@@ -142,7 +145,7 @@ export function stepRace(race: Race): void {
 
 /**
  * The people's result: rank among the people by the race order (finishers by time, then the rest by distance), and
- * a score of race points (first of 12 karts gets 12, last 1; did not finish 0). By seat.
+ * a score of race points (first of n karts gets n, last 1; did not finish 0). By seat.
  */
 export function results(race: Race): { seat: number; rank: number; score: number; place: number }[] {
   const order = standings(race.karts).filter(i => race.drivers[i].human);

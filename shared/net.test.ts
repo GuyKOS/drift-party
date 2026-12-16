@@ -18,17 +18,26 @@ function runRace(race: Race, present = race.drivers.map(d => d.human)) {
   }
 }
 
-test('a race fills the grid with bots and starts the people at the back', () => {
+test('a race has only the people, one kart each, in a shuffled grid order', () => {
   for (const course of ['circuit', 'snow'] as const) {
     const race = createRace(course, people(3), fixed);
-    assert.equal(race.karts.length, gridSize(course));
-    assert.deepEqual(race.drivers.map(d => d.human), race.drivers.map((_, i) => i < 3));
-    const behind = (i: number) => race.karts[i].progress;
-    const lastBot = Math.min(...race.karts.slice(3).map(k => k.progress));
-    for (let i = 0; i < 3; i++) assert.ok(behind(i) < lastBot, 'person ' + i + ' starts behind every bot');
+    assert.equal(race.karts.length, 3);
+    assert.ok(race.drivers.every(d => d.human), 'no bots');
+    assert.deepEqual(race.drivers.map(d => d.name), people(3).map(p => p.name));
+    assert.equal(new Set(race.karts.map(k => k.progress)).size, 3, 'each on its own grid slot');
   }
   assert.throws(() => createRace('snow', people(9), fixed));
   assert.throws(() => createRace('circuit', [], fixed));
+});
+
+test('with bots asked for, bots fill the grid and the people start at the back', () => {
+  for (const course of ['circuit', 'snow'] as const) {
+    const race = createRace(course, people(3), fixed, true);
+    assert.equal(race.karts.length, gridSize(course));
+    assert.deepEqual(race.drivers.map(d => d.human), race.drivers.map((_, i) => i < 3));
+    const lastBot = Math.min(...race.karts.slice(3).map(k => k.progress));
+    for (let i = 0; i < 3; i++) assert.ok(race.karts[i].progress < lastBot, 'person ' + i + ' starts behind every bot');
+  }
 });
 
 test('nothing moves before the countdown or during it', () => {
@@ -134,10 +143,8 @@ test('A match is two races: the second keeps the drivers on the other course, pe
   assert.equal(second.phase, 'waiting');
   assert.deepEqual(second.drivers.map(d => [d.name, d.vehicle, d.driver, d.human]), first.drivers.map(d => [d.name, d.vehicle, d.driver, d.human]));
   assert.notEqual(second.drivers[0], first.drivers[0], 'a copy, not the same objects');
-  // People start behind every bot.
-  const behind = (race: typeof second) => Math.min(...race.karts.slice(0, 2).map(k => -k.progress)) > Math.max(...race.karts.slice(2).map(k => -k.progress));
-  assert.ok(behind(second));
-  assert.deepEqual(second.ghost.slice(0, 3), [true, true, false]);
+  assert.equal(second.karts.length, 2, 'still only the people');
+  assert.deepEqual(second.ghost, [true, true]);
 });
 
 test('The match result ranks people over both races by total time, finishers of both first', () => {
@@ -150,12 +157,12 @@ test('The match result ranks people over both races by total time, finishers of 
   const last = { id: 'snow', order: order(1, 0, 2), times: times({ 0: 215_000, 1: 210_000, 2: null }) };
   const result = matchResults(first, last, race.drivers);
   assert.deepEqual(result.map(r => [r.seat, r.rank]), [[0, 1], [1, 2], [2, 3]]);
-  // Race points over both: A 12 + 11, B 11 + 12, C 10 + 0.
-  assert.deepEqual(result.map(r => r.score), [23, 23, 10]);
+  // Race points over both (3 karts): A 3 + 2, B 2 + 3, C 1 + 0.
+  assert.deepEqual(result.map(r => r.score), [5, 5, 1]);
 });
 
 test('A finished race is kept as its order and times from the green light', () => {
-  const race = createRace('circuit', [{ name: 'A', vehicle: 0, driver: 0 }], () => 0);
+  const race = createRace('circuit', [{ name: 'A', vehicle: 0, driver: 0 }, { name: 'B', vehicle: 0, driver: 0 }], () => 0);
   race.karts[0].finished = COUNTDOWN + 200.5;
   const leg = legOf(race);
   assert.equal(leg.id, 'circuit');

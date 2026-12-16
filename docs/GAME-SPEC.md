@@ -15,7 +15,7 @@ For the NAKA Lite platform team, with the request for a server key. The contract
 
 A 3D kart racer for a party. Everyone picks a kart and a driver in the garage, then races both courses back to back,
 3 laps each: a night harbour city and a snowy village (which comes first depends on the match). Drifting charges a
-boost. Bots fill the rest of the grid (12 karts). The lowest total time over both races wins.
+boost. There are no bots: only the players race, one kart each. The lowest total time over both races wins.
 
 ## 2. Mode
 
@@ -46,7 +46,7 @@ boost. Bots fill the rest of the grid (12 karts). The lowest total time over bot
   second race. Everyone keeps their seat and kart; there is no garage. The second race starts when everyone who was
   connected has loaded it, or 30 s after the break at most. `ended` is sent only after the second race, once.
 - **Ranking rule:** players who finished both races first, by total time over both; then players who finished one
-  race, by that time; then the rest. A full tie goes by the second race's order. Bots are not in the result: ranks
+  race, by that time; then the rest. A full tie goes by the second race's order. Ranks
   are among the players, 1..n.
 - **Ties:** none; every player gets a different rank.
 - **A player who leaves mid-match:**
@@ -62,7 +62,7 @@ boost. Bots fill the rest of the grid (12 karts). The lowest total time over bot
 
 | Field | What the game sends |
 |---|---|
-| score | Race points added over both races: a finisher gets `12 - place + 1` per race, where place counts all 12 karts, bots included. Did not finish a race: 0 for it. |
+| score | Race points added over both races: a finisher gets `karts - place + 1` per race (one kart per player). Did not finish a race: 0 for it. |
 | ko | 0 |
 | xp | 0 |
 | revives / hunts | 0 |

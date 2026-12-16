@@ -13,7 +13,7 @@ on the **NAKA Lite** platform inside an iframe. Talk to the user in Thai; code, 
   - **NAKA Lite** (`?session=...#token=...`): the game server runs one match per session: both courses back to back
     (`LEGS`, `nextLeg`, `matchResults` in `shared/race.ts`). Between races the page reloads itself with `#resume=` and
     rejoins its seat; `ended` and the one result come after the second race.
-    - People take the first karts; bots fill the rest of the grid.
+    - Only people race, one kart each: no bots. A player who does not come keeps a parked kart that nothing hits.
     - The page sends its input every step and predicts its own kart with the same physics.
     - The server sends its state 20 times a second; the page reconciles with each one.
     - The server reports the result once.
@@ -39,7 +39,7 @@ npm run build        # dist/ (served by `npm start`)
 
 - Practice: http://localhost:5173/. The `?track=snow`, `?preview=cup`, `?overview` and `?t=20` options still work.
 - Online test without NAKA: leave `PLATFORM` unset and open http://localhost:5173/?session=any-name in one to four
-  tabs. Everyone who came presses Ready (or the first tab presses Start now). Seats nobody took become bots.
+  tabs. Everyone who came presses Ready (or the first tab presses Start now). Seats nobody took stay parked on the grid.
 - With `PLATFORM=naka`, the server needs `NAKA_API_URL` and `NAKA_SERVER_KEY` (see `.env.example`).
 - `window.raceReady` turns true after the first frame. Headless screenshots wait for it.
 
