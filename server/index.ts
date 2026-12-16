@@ -127,10 +127,12 @@ const secret = () => randomBytes(24).toString('base64url');
 /** The course for a session: the same every time for that session, both courses over many sessions. */
 const courseFor = (session: string, people: number): CourseId =>
   people > gridSize('snow') || createHash('sha256').update(session).digest()[0] % 2 === 0 ? 'circuit' : 'snow';
+/** The vehicles a player can pick (2 and 3 are retired). */
+const VEHICLES = [0, 1, 4];
 const lookOf = (value: unknown) => {
   const look = value as { vehicle?: unknown; driver?: unknown } | null;
   const ok = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
-  return { vehicle: ok(look?.vehicle, 1) ? look!.vehicle as number : 0, driver: ok(look?.driver, 3) ? look!.driver as number : 0 };
+  return { vehicle: VEHICLES.includes(look?.vehicle as number) ? look!.vehicle as number : 0, driver: ok(look?.driver, 3) ? look!.driver as number : 0 };
 };
 
 function createRoom(session: string, names: string[], ids: string[], local: boolean): Room {
@@ -225,7 +227,7 @@ function begin(room: Room, now: number) {
   const { race } = room;
   race.drivers.forEach((driver, seat) => {
     if (!driver.human) return;
-    if (!room.chosen[seat]) Object.assign(driver, { vehicle: randomInt(2), driver: randomInt(4) });
+    if (!room.chosen[seat]) Object.assign(driver, { vehicle: VEHICLES[randomInt(VEHICLES.length)], driver: randomInt(4) });
   });
   startRace(race);
   room.clock = room.startedAt = now;

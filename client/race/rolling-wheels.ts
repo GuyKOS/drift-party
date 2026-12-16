@@ -7,6 +7,7 @@ const axles = [
   [[0.524, -0.50, 0.271, 0.278], [0.537, 0.74, 0.259, 0.259]],
   [[0, -0.702, 0.311, 0.185], [0, 0.792, 0.286, 0.187]],
   [[0.678, -0.688, 0.393, 0.486], [0.615, 0.702, 0.344, 0.38]],
+  [], // 4: the 1913 kart rolls its own wheels (see drive1913 in garage.ts)
 ];
 
 function texture(draw: (ctx: CanvasRenderingContext2D) => void) {

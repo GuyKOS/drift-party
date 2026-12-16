@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildKart, type KartModel } from './kart-model';
 import './garage.css';
 import { controls, rigDriver, skinArms, fitCuffs } from './driver-rig';
 import { rollingWheels } from './rolling-wheels';
 
 // IDs 2 and 3 are retired; a saved selection of either falls back to 0.
-const vehicles: Record<number,string> = {0:'Crimson', 1:'Flame Rider'};
+const vehicles: Record<number,string> = {0:'Crimson', 1:'Flame Rider', 4:'1913'};
 const vehicleIds = Object.keys(vehicles).map(Number);
 const drivers = ['Raccoon', 'Bella', 'Hoodie', 'Sunny'];
 const files = [
@@ -20,6 +21,92 @@ const files = [
 ];
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const assets: THREE.Mesh[] = [];
+/**
+ * Vehicle 4, the 1913 kart: a rigged model with its own wheels (Wheel_*, front ones under Steer_*), a steering wheel
+ * (Steering_Wheel) and a seat, built to the Crimson's size, so the Crimson's seated driver fits it.
+ */
+let kart1913: THREE.Group | undefined;
+/**
+ * The model comes about 15% longer and 25% wider than the Crimson (2.75 x 1.91 m against 2.40 x 1.52): shrink it to
+ * the others' size. The driver keeps their size, so the seat and the hands move to fit (RIDER_1913, controls[4]).
+ */
+const SCALE_1913 = 0.82;
+/**
+ * The road is drawn 3 cm above the karts' ground (town-world.ts). Rounded tyres hide that; the 1913's flat racing
+ * tyres would look sunk into it, so it rides this much higher.
+ */
+const LIFT_1913 = 0.03;
+/**
+ * Where the Crimson's seated driver goes in the smaller 1913: down into its seat, a little back. The kart's steering
+ * wheel then moves to the Crimson's hub in front of them (controls[4]), so the hands hold it as they do in the Crimson.
+ */
+const RIDER_1913 = [0, -0.05, -0.02] as const;
+async function load1913() {
+  const { scene } = await loader.loadAsync(new URL('../assets/garage/kart-1913.glb', import.meta.url).href);
+  scene.scale.setScalar(SCALE_1913);
+  scene.updateMatrixWorld(true);
+  // Precise (by vertex): the rear wheels are turned in the file, and their rough box reaches 9 cm below the tyre,
+  // which would lift the kart off the road.
+  const box = new THREE.Box3().setFromObject(scene, true);
+  scene.position.y += LIFT_1913 - box.min.y;
+  // Its steering wheel goes where the driver's hands are (the Crimson's hub, tilt and rim size, controls[4]), a couple
+  // of centimetres from where the model has it: the seated arms are shaped for that wheel.
+  const [hubY, hubZ, tilt] = controls[4];
+  const steeringWheel = scene.getObjectByName('Steering_Wheel')!;
+  steeringWheel.position.set(0, (hubY + RIDER_1913[1] - scene.position.y) / SCALE_1913, (hubZ + RIDER_1913[2]) / SCALE_1913);
+  steeringWheel.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
+  steeringWheel.scale.setScalar(1 / SCALE_1913);
+  // 148 small meshes: merge the parts that move together (the body, each wheel, the steering wheel) by material, so a
+  // grid of these karts stays a few hundred draw calls instead of thousands.
+  for (const name of ['Chassis_Meshes', 'Steering_Wheel_Group', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) {
+    const node = scene.getObjectByName(name)!;
+    mergeParts(name.startsWith('Wheel_') ? node.children[0] : node);
+  }
+  scene.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+  const group = new THREE.Group();
+  group.add(scene);
+  kart1913 = group;
+}
+/** Replace the meshes directly under `parent` by one mesh per material, in `parent`'s own space. */
+function mergeParts(parent: THREE.Object3D) {
+  const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const child of parent.children.slice()) {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material) || mesh.children.length) continue;
+    mesh.updateMatrix();
+    let g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    if (g.index) g = g.toNonIndexed();
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!byMaterial.has(mesh.material)) byMaterial.set(mesh.material, []);
+    byMaterial.get(mesh.material)!.push(g);
+    parent.remove(mesh);
+  }
+  for (const [material, parts] of byMaterial) parent.add(new THREE.Mesh(mergeGeometries(parts), material));
+}
+/** The 1913 kart's wheels, steering and steering wheel, turned each frame. */
+function drive1913(body: THREE.Object3D) {
+  const get = (name: string) => body.getObjectByName(name)!;
+  const wheels = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'].map(name => {
+    const node = get(name);
+    return { node, base: node.quaternion.clone(), radius: (name.startsWith('Wheel_F') ? 0.29 : 0.33) * SCALE_1913, angle: 0 };
+  });
+  const steers = ['Steer_FL', 'Steer_FR'].map(name => { const node = get(name); return { node, base: node.quaternion.clone() }; });
+  const wheel = get('Steering_Wheel');
+  const wheelBase = wheel.quaternion.clone();
+  const [, , tilt, lock] = controls[4];
+  const axis = new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt));
+  const q = new THREE.Quaternion(), x = new THREE.Vector3(1, 0, 0), y = new THREE.Vector3(0, 1, 0);
+  return (dt: number, steer: number, speed: number) => {
+    for (const w of wheels) {
+      w.angle = (w.angle + speed * dt / w.radius) % (2 * Math.PI);
+      w.node.quaternion.copy(w.base).multiply(q.setFromAxisAngle(x, w.angle));
+    }
+    for (const s of steers) s.node.quaternion.copy(s.base).premultiply(q.setFromAxisAngle(y, -steer * 0.38));
+    wheel.quaternion.copy(wheelBase).premultiply(q.setFromAxisAngle(axis, steer * lock));
+  };
+}
 const el = (id: string) => document.getElementById(id)!;
 
 // Bake the meshopt node transform into floating-point positions before posing.
@@ -114,6 +201,8 @@ function leanPoses(g: THREE.BufferGeometry, pivot: number, angle: number, weight
 const flameOutlet = [0.21, 0.658, -1.035] as const;
 const pipeAngle = 0.18;
 const crashOutlet = [0.382, 0.852, -1.235] as const;
+/** The 1913's pipe ends (its Exhaust_Canister_* nodes: 0.56 long, tipped up about as much as the Flame Rider's), scaled. */
+const outlet1913 = [0.382 * SCALE_1913, 0.63 * SCALE_1913 + LIFT_1913, -1.13 * SCALE_1913] as const;
 function fitExhaust(body: THREE.Mesh, twinTurbo: boolean) {
   const steel = new THREE.MeshStandardMaterial({ color: 0x8993a4, metalness: 0.4, roughness: 0.34 });
   const lip = new THREE.MeshStandardMaterial({ color: 0xaab5c4, metalness: 0.45 });
@@ -351,13 +440,17 @@ function seated(driver: number, vehicle: number) {
 
 export function makeRacer(vehicle: number, driver: number, colour?: number): KartModel {
   if (!vehicles[vehicle]) vehicle = 0;
-  const model = vehicle === 0 ? buildKart(colour) : { group: new THREE.Group(), animate() {} };
   const frame = new THREE.Group();
+  // The 1913 kart moves its own wheels and steering wheel; it leans with the frame like the others.
+  const own = vehicle === 4 ? kart1913!.clone(true) : undefined;
+  if (own) frame.add(own);
+  const model = vehicle === 0 ? buildKart(colour) : { group: new THREE.Group(), animate: own ? drive1913(own) : () => {} };
   if (vehicle === 2) frame.scale.setScalar(0.79);
-  const body = vehicle ? assets[vehicle - 1].clone() : undefined;
+  const body = vehicle && !own ? assets[vehicle - 1].clone() : undefined;
   const roll = rollingWheels(frame, vehicle, body);
   if (body) frame.add(body);
-  const figure = seated(driver, vehicle);
+  // It is built to the Crimson's size: the Crimson's seated pose, with hands on its own wheel (see controls[4]).
+  const figure = seated(driver, own ? 0 : vehicle);
   const {mesh:rider,turn} = rigDriver(figure,vehicle,driver);
   const control = body ?? model.group.children[0] as THREE.Mesh | undefined;
   if(control){
@@ -365,13 +458,14 @@ export function makeRacer(vehicle: number, driver: number, colour?: number): Kar
     control.updateMorphTargets();
   }
   let steering = 0;
+  if (own) rider.position.set(...RIDER_1913);
   frame.add(rider);
   let bodyLean = 0, tuck = 0, lastSpeed: number | undefined;
   model.group.add(frame);
-  model.group.userData.exhaust = [[0.37, 0.41, -1.22], flameOutlet, [0, 0.19, -0.79], crashOutlet][vehicle];
-  if (vehicle === 1) frame.name = 'exhaust-chassis';
-  if (vehicle === 1) model.group.userData.pipeAngle = pipeAngle;
-  model.group.userData.rear = [[0.61, 0.59], [0.524, 0.50], [0, 0.555], [0.678, 0.688]][vehicle];
+  model.group.userData.exhaust = [[0.37, 0.41, -1.22], flameOutlet, [0, 0.19, -0.79], crashOutlet, outlet1913][vehicle];
+  if (vehicle === 1 || own) frame.name = 'exhaust-chassis';
+  if (vehicle === 1 || own) model.group.userData.pipeAngle = pipeAngle;
+  model.group.userData.rear = [[0.61, 0.59], [0.524, 0.50], [0, 0.555], [0.678, 0.688], [0.65, 0.61]][vehicle];
   const move = model.animate;
   model.animate = (dt: number, steer: number, speed: number, drift = 0) => {
     steering = THREE.MathUtils.damp(steering, THREE.MathUtils.clamp(steer,-1,1), 17, dt);
@@ -433,7 +527,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     if (Number.isInteger(saved?.vehicle) && vehicles[saved.vehicle]) vehicle = saved.vehicle;
     if (Number.isInteger(saved?.driver) && drivers[saved.driver]) driver = saved.driver;
   } catch { /* Storage may be unavailable in an embedded frame. */ }
-  await Promise.all(files.map(load));
+  await Promise.all([...files.map(load), load1913()]);
   if (skip) return { vehicle, driver };
   const canvas = renderer.domElement;
   const stage = el('stage');
@@ -484,7 +578,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     button.append(image, name);
     return button;
   }
-  const rides = vehicleIds.map(i => tile(i ? assets[i - 1] : crimson.group, false, vehicles[i]));
+  const rides = vehicleIds.map(i => tile(i === 4 ? kart1913! : i ? assets[i - 1] : crimson.group, false, vehicles[i]));
   const faces = drivers.map((name, i) => tile(assets[3 + i], true, name));
   el('rides').replaceChildren(...rides);
   el('faces').replaceChildren(...faces);
@@ -620,7 +714,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
         solo.hidden = !ready || state.seconds > 0;
         const total = state.roster.filter(p => p.ready).length;
         count.textContent = state.seconds ? 'Starting in ' + state.seconds + '\u2026' : total + ' / ' + state.roster.length + ' ready';
-        status(state.roster.map(p => ({ ready: p.ready, here: true })), state.seconds ? 'Race starts in ' + state.seconds + ' s' : 'Everyone ready: the race starts');
+        status(state.roster.map(p => ({ ready: p.ready, here: true })), state.seconds ? 'Race starts in ' + state.seconds + ' s' : 'The race starts when everyone is ready');
         list.classList.toggle('many', state.roster.length > 2);
         list.replaceChildren(...[me, ...state.roster.filter(p => p !== me)].map(p => row(p, p === me)));
         go.disabled = false;

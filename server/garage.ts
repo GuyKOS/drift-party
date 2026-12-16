@@ -69,8 +69,9 @@ export function attachGarage(server: Server) {
       if (!players.has(ws)) return;
       let data;
       try { data = JSON.parse(raw.toString()); } catch { return; }
-      if (!data || ![data.vehicle, data.driver].every(n => Number.isInteger(n) && n >= 0 && n < 4)) return;
-      if (data.vehicle > 1) data.vehicle = 0;
+      if (!data || ![data.vehicle, data.driver].every(n => Number.isInteger(n) && n >= 0 && n < 5)) return;
+      if (![0, 1, 4].includes(data.vehicle)) data.vehicle = 0;
+      if (data.driver > 3) data.driver = 0;
       const changed = data.vehicle !== self.vehicle || data.driver !== self.driver;
       const ready = !changed && data.ready === true;
       if (!changed && ready === self.ready) return;

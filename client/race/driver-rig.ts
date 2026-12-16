@@ -3,7 +3,10 @@ import * as T from 'three';
 
 // Hub Y/Z, tilt and steering lock, in the normalized vehicle frame.
 export const controls = [
-  [.671,.291,.65,.56], [.85,.241,.44,.59], [1.282,.405,Math.PI/2,.17], [.916,.265,.39,.34]
+  [.671,.291,.65,.56], [.85,.241,.44,.59], [1.282,.405,Math.PI/2,.17], [.916,.265,.39,.34],
+  // 4: the 1913 kart. Its driver is posed and rigged exactly as in the Crimson (the arms are baked for that wheel),
+  // and the kart's own steering wheel is moved to this hub, tilt and size instead (see load1913 in garage.ts).
+  [.671,.291,.65,.56],
 ];
 const smooth = T.MathUtils.smoothstep;
 const V = T.Vector3;
@@ -81,9 +84,10 @@ export function rigDriver(source:T.Mesh, vehicle:number, driver:number){
   const [y,z,tilt]=controls[vehicle];
   const hub=new V(0,y,z),axis=new V(0,-Math.sin(tilt),Math.cos(tilt));
   const spin=new T.Quaternion();
-  const radius=[.21,.22,0,.155][vehicle];
+  const radius=[.21,.22,0,.155,.21][vehicle];
   if(!rims.has(vehicle))rims.set(vehicle,new T.TorusGeometry(radius,vehicle===3?.026:.037,14,56));
   const rim=new T.Mesh(rims.get(vehicle),leather);
+  rim.visible=vehicle!==4; // the 1913 kart has a steering wheel of its own
   rim.rotation.x=tilt;
   rim.position.copy(hub);
   mesh.add(rim);
@@ -95,9 +99,9 @@ export function rigDriver(source:T.Mesh, vehicle:number, driver:number){
     hand.name=prefix+'Hand';
     bones.push(upper,lower,hand);
     root.add(upper); upper.add(lower); lower.add(hand);
-    const shoulder=new V(side*.19,[.71,.92,1.32,1.07][vehicle],-.14);
-    const elbow=new V(side*[.24,.25,.345,.235][vehicle],y-.071,.046);
-    const palm=vehicle===2?new V(side*.469,1.262,.314):new V(side*[.21,.22,0,.155][vehicle],y,z);
+    const shoulder=new V(side*.19,[.71,.92,1.32,1.07,.71][vehicle],-.14);
+    const elbow=new V(side*[.24,.25,.345,.235,.24][vehicle],y-.071,.046);
+    const palm=vehicle===2?new V(side*.469,1.262,.314):new V(side*[.21,.22,0,.155,.21][vehicle],y,z);
     if(vehicle===2 && driver===1){
       shoulder.set(side*.17,1.31,-.16);
       elbow.set(side*.395,1.235,.061);
