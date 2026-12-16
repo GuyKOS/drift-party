@@ -2,6 +2,7 @@
 // numbers), round towers of stacked books, a book bridge on book pillars, kicker ramps made of books, toy trees,
 // bushes and rocks, in a warm daylit room. Everything follows the shared track, so what you see is what you drive on.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KART } from '../../shared/kart';
 import { SNOW, CIRCUIT, deckHalf, heightAt, type Track } from '../../shared/track';
 
@@ -139,8 +140,10 @@ export function buildTownWorld(track: Track): { scene: THREE.Scene; update(time:
     g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(index);
-    g.computeVertexNormals();
-    return g;
+    // Pieces share their edges, so the light runs smoothly along a climb instead of changing at every metre.
+    const smooth = mergeVertices(g);
+    smooth.computeVertexNormals();
+    return smooth;
   };
   const drop = (i: number) => samples[i].y - samples[(i + 1) % n].y > 0.4;
   /** Clear of the road everywhere by at least `clear` metres? */

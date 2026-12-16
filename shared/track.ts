@@ -140,8 +140,38 @@ export function sampleAt(track: Track, s: number): Sample {
 export function heightAt(track: Track, s: number): number {
   const n = track.samples.length, step = track.length / n;
   const f = ((((s % track.length) + track.length) % track.length) / step);
-  const i = Math.floor(f) % n, w = f - Math.floor(f);
-  return track.samples[i].y + (track.samples[(i + 1) % n].y - track.samples[i].y) * w;
+  const i = Math.floor(f) % n, w = f - Math.floor(f), j = (i + 1) % n;
+  // A smooth curve through the samples (monotone cubic), not straight pieces: with straight pieces the slope changed
+  // at every sample, a metre apart, and karts on a climb shook up and down and nodded with it.
+  const m = slopesOf(track);
+  const y0 = track.samples[i].y, y1 = track.samples[j].y, w2 = w * w, w3 = w2 * w;
+  return (2 * w3 - 3 * w2 + 1) * y0 + (w3 - 2 * w2 + w) * step * m[i] + (-2 * w3 + 3 * w2) * y1 + (w3 - w2) * step * m[j];
+}
+
+/**
+ * The road's slope at each sample for heightAt: the harmonic mean of the slopes either side (Fritsch-Carlson), and 0 at
+ * a top, a bottom or a step (a jump's lip), so the curve never overshoots the samples. Worked out once per track, after
+ * its rises are in (they are raised when the track is made).
+ */
+const slopeCache = new WeakMap<Track, Float64Array>();
+/** A rise or fall steeper than this (per metre) is a drop, not a slope: no road climbs at more than 45 degrees. */
+const CLIFF = 1;
+function slopesOf(track: Track): Float64Array {
+  let m = slopeCache.get(track);
+  if (m) return m;
+  const { samples } = track, n = samples.length, step = track.length / n;
+  m = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const before = (samples[i].y - samples[(i - 1 + n) % n].y) / step;
+    const after = (samples[(i + 1) % n].y - samples[i].y) / step;
+    // Beside a drop (a jump's lip, steeper than CLIFF), keep the slope of the road on the other side: the ramp rises
+    // straight to its lip and launches you there, instead of rounding off over its last metre.
+    if (Math.abs(after) > CLIFF) m[i] = Math.abs(before) > CLIFF ? 0 : before;
+    else if (Math.abs(before) > CLIFF) m[i] = after;
+    else m[i] = before * after > 0 ? 2 * before * after / (before + after) : 0;
+  }
+  slopeCache.set(track, m);
+  return m;
 }
 
 /**
