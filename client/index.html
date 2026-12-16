@@ -35,7 +35,8 @@
   <div id="boost-ready" role="status" hidden>BOOST READY</div>
   <button id="turbo" disabled><span id="turbo-label">DRIFT 0%</span><span class="meter"><span id="charge"></span></span><b id="boost-key">E</b></button>
   <div id="finish-place" role="status" hidden><small>FINISH</small><strong id="finish-number"></strong><span id="finish-clock"></span></div>
-  <div id="finish-status" hidden></div>
+  <div id="idle" role="status" hidden></div>
+  <div id="finish-status" hidden><b id="status-place"></b><span id="status-info"></span></div>
   <div id="watch-name" role="status" hidden></div>
   <nav id="spectate" hidden aria-label="Spectator camera">
     <button id="watch-prev" aria-label="Previous racer" title="Previous racer (Left)">&#8249;</button>
@@ -61,6 +62,7 @@
     <section id="cup" hidden>
       <div id="cup-label"></div>
       <h1 id="cup-you"></h1>
+      <p id="cup-sub"></p>
       <div id="cup-table"></div>
       <button id="cup-next"></button>
     </section>

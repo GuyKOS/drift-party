@@ -7,7 +7,7 @@ import { harbor } from './harbor';
 import * as THREE from 'three';
 import { embedded, toPlatform } from '../../docs/game-kit/naka-platform.client';
 import { finishRemaining, botInput, collideKarts, gridKart, KART, lapOf, rescue, standings, stepKart, type Input, type Kart } from '../../shared/kart';
-import { advance, COUNTDOWN as START_AT, LANES, unpackInput, unpackKart } from '../../shared/race';
+import { advance, COUNTDOWN as START_AT, IDLE_OUT, LANES, playing, unpackInput, unpackKart } from '../../shared/race';
 import { heightAt, SNOW, snowUnderpasses, CIRCUIT, tunnels, underpasses } from '../../shared/track';
 import { connectRace, onlineSession, type Net, type RaceState } from './net';
 import { createEndFlow, wirePlatformResult } from '../end-flow';
@@ -246,6 +246,8 @@ for (const [id, key] of [['t-left', 'left'], ['t-right', 'right'], ['t-brake', '
   button.addEventListener('pointerdown', e => { e.preventDefault(); held[key] = true; touched = true; button.setPointerCapture(e.pointerId); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => { held[key] = false; });
 }
+/** Seconds with no key held while racing online, and whether that put you out of this race (see IDLE_OUT). */
+let idleFor = 0, idleOut = false, playedAt = 0;
 function myInput(): Input {
   const down = (...codes: string[]) => codes.some(c => keys.has(c));
   const brake = down('KeyS', 'ArrowDown') || held.brake;
@@ -392,7 +394,7 @@ function updateRanks(order:number[]){
     marker.visible=!overview && depth>0 && depth<90;
     if(!marker.visible)continue;
     marker.material.opacity=1-THREE.MathUtils.smoothstep(depth,60,90);
-    const pixels=THREE.MathUtils.clamp(620/depth,25,Math.min(48,innerHeight*.085));
+    const pixels=THREE.MathUtils.clamp(860/depth,34,Math.min(66,innerHeight*.11));
     marker.scale.setScalar(pixels*depth/focal);
     // Keep nearer numbers low, lift distant ones when cars line up.
     const x=markerView.x*focal/depth;
@@ -482,10 +484,17 @@ function updateHud() {
   $('hud').classList.toggle('autopilot', me.finished !== null);
   if (!status.hidden) {
     const finished = karts.filter(k => k.finished !== null).length;
-    status.textContent = (me.finished !== null ? '#' + place + '  AUTO DRIVE' : 'FINAL COUNTDOWN') +
-      '  |  ' + finished + '/' + karts.length + ' finished  |  ' + Math.ceil(remaining) + 's';
+    // Over the line: your place, big; the rest of the field still racing is the small line under it.
+    $('status-place').textContent = me.finished !== null ? place + (['ST', 'ND', 'RD'][place - 1] ?? 'TH') : '';
+    $('status-info').textContent = (me.finished !== null ? 'AUTO DRIVE' : 'FINAL COUNTDOWN') +
+      '  ·  ' + finished + '/' + karts.length + ' finished  ·  ' + Math.ceil(remaining) + 's';
   }
   $('wrong').hidden = !(phase === 'racing' && me.finished === null && facing < -0.35 && Math.abs(me.speed) > 3);
+  const idle = $('idle');
+  const warn = !!net && phase === 'racing' && me.finished === null && (idleOut || idleFor >= IDLE_OUT - 15);
+  idle.hidden = !warn;
+  if (warn) idle.textContent = idleOut ? 'OUT · no keys for ' + IDLE_OUT + ' s' : 'Still there? Steer or you are out in ' + Math.ceil(IDLE_OUT - idleFor) + ' s';
+  idle.classList.toggle('out', idleOut);
   drawMinimap();
 }
 
@@ -524,7 +533,9 @@ function showFinal(first:Round,round:Round,firstName:string) {
   $('cup-table').replaceChildren();
   const table=cupTable(first,round);
   const place=table.findIndex(r=>r.id===YOU)+1;
-  $('cup-you').textContent=place===1?'You win the Grand Prix!':'You placed '+place+(['st','nd','rd'][place-1]??'th');
+  const nth=(n:number)=>n+(['st','nd','rd'][n-1]??'th');
+  $('cup-you').textContent=place===1?'You win the Grand Prix!':'You placed '+nth(place);
+  $('cup-sub').textContent=firstName+'  •  '+course.name;
   const time=(ms:number|null)=>ms===null?'DNF':clock(ms/1000);
   const cells=(row:HTMLElement,texts:string[])=>texts.forEach(text=>{
     const cell=document.createElement('span');
@@ -532,13 +543,16 @@ function showFinal(first:Round,round:Round,firstName:string) {
     row.append(cell);
   });
   const head=document.createElement('div');
-  cells(head,['#','Driver',firstName,course.name]);
+  cells(head,['Pos','Driver',firstName,course.name]);
   $('cup-table').append(head);
   table.forEach(({id,a,b},i)=>{
     const row=document.createElement('div');
     if(id===YOU)row.className='me';
     // Names are text only, never HTML.
-    cells(row,[String(i+1),DRIVERS[id].name,time(a),time(b)]);
+    cells(row,[nth(i+1),DRIVERS[id].name,time(a),time(b)]);
+    // A medal for the top three, a crown for the winner.
+    if(i<3)row.firstElementChild!.className='medal m'+(i+1);
+    if(i===0)row.children[1].classList.add('winner');
     $('cup-table').append(row);
   });
 }
@@ -807,7 +821,15 @@ renderer.setAnimationLoop(now => {
     if (phase === 'countdown' && time >= raceStart) phase = 'racing';
     if (net) {
       // Every step's input goes to the server, and your kart drives with it now instead of waiting for the reply.
-      const input = myInput();
+      // The server's idle rule, kept here too so the page can warn first and stop the kart when you are out.
+      let input = myInput();
+      if (phase === 'racing' && karts[YOU].finished === null && !idleOut) {
+        // Counted on the race clock, which follows the server's, not in steps this page happens to run.
+        if (playing(input)) playedAt = time;
+        idleFor = time - Math.max(playedAt, raceStart);
+        if (idleFor >= IDLE_OUT) idleOut = true;
+      }
+      if (idleOut) input = { throttle: 0, steer: 0 };
       net.push(input);
       if (phase !== 'countdown') advance(track, karts, others.map((o, i) => (i === YOU ? input : o)), ghost, time);
       boostTap = resetTap = false;

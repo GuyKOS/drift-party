@@ -274,3 +274,78 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1b33; col
 #sound.off { opacity: 0.6; }
 /* In the garage the top is the course header: bottom left instead. */
 body:has(#garage:not([hidden])) #sound { top: auto; bottom: 10px; left: 10px; transform: none; }
+
+/* ---- over the line: your place, big, under the sound button ---- */
+#finish-status { top: 58px; display: grid; justify-items: center; gap: 2px; padding: 8px 18px 9px; font-size: 12px; letter-spacing: .04em; }
+#status-place:empty { display: none; }
+#status-place { font-size: 54px; line-height: 1; font-style: italic; font-weight: 1000; letter-spacing: .02em;
+  background: linear-gradient(#fff3b8, #ffc93c 55%, #e28a14); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 3px 0 #5a2e0a) drop-shadow(0 0 14px #ffb83f66); }
+#hud.autopilot #finish-status { color: #a8f6ff; border-color: #ffcd5799; box-shadow: 0 0 24px #ffc84a33; }
+
+/* ---- the final result: a gold-framed card ---- */
+#results.final { width: min(92vw, 560px); padding: 30px 26px 22px; overflow: visible; border: 0; border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 0%, #3a3458 0%, #171a30 55%, #0f1222 100%) padding-box,
+              linear-gradient(160deg, #fff0a8, #d99a2b 30%, #fbe08a 55%, #a8661a 80%, #ffe49a) border-box;
+  border: 3px solid transparent; box-shadow: 0 0 0 1px #00000066, 0 18px 60px #000a, 0 0 40px #ffc84a40, inset 0 0 0 1px #ffe39d44; }
+#results.final::before, #results.final::after { content: ''; position: absolute; top: 50%; width: 46px; height: 64px; margin-top: -52px;
+  background: repeating-conic-gradient(#f4f4f4 0 25%, #1a1a24 0 50%) 0 0 / 16px 16px; border-radius: 4px 10px 10px 4px;
+  box-shadow: 0 4px 10px #0008; pointer-events: none; }
+#results.final::before { left: -30px; transform: rotate(-14deg); }
+#results.final::after { right: -30px; transform: scaleX(-1) rotate(-14deg); }
+#results.final #cup-label { position: absolute; top: 0; left: 50%; transform: translate(-50%, -55%); white-space: nowrap; padding: 6px 20px;
+  border-radius: 10px; background: linear-gradient(#3b3020, #1d1810); border: 2px solid #e8b54a; color: #ffe39a; font-size: 12px; letter-spacing: .14em;
+  box-shadow: 0 4px 12px #0009; }
+#results.final #cup-label::before { content: '★  '; color: #ffcb45; }
+#results.final #cup-label::after { content: '  ★'; color: #ffcb45; }
+#results.final #cup-you { margin: 6px 0 2px; text-transform: uppercase; font-size: clamp(18px, 5.2vw, 30px); white-space: nowrap; font-weight: 1000; letter-spacing: .01em;
+  background: linear-gradient(#fff6c8, #ffd25a 50%, #e9981f); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 #4a2708); }
+#results.final #cup-you::before, #results.final #cup-you::after { content: '✦'; margin: 0 10px; font-size: .6em; vertical-align: .3em;
+  background: inherit; -webkit-background-clip: text; background-clip: text; }
+#cup-sub { margin: 0 0 14px; color: #c9cfee; font-size: 13px; font-weight: 600; }
+#cup-sub:empty { display: none; }
+#results.final #cup-table { margin-bottom: 16px; padding: 4px; border-radius: 12px; background: #0a0d1acc; border: 1px solid #ffffff1c; }
+/* One grid for the whole table: every row uses the same columns, so each time sits under its course name. */
+#results.final #cup-table { display: grid; grid-template-columns: 3.2em minmax(5em,1fr) fit-content(12em) fit-content(12em); }
+#results.final #cup-table>div>:nth-child(n+3) { text-align: center; }
+#results.final #cup-table>div { grid-column: 1 / -1; grid-template-columns: subgrid; padding: 7px 10px; border-radius: 8px; font-size: 15px; }
+/* Long course names wrap in the header so the driver column keeps its room. */
+#results.final #cup-table>div:first-child>span { white-space: normal; line-height: 1.15; }
+#results.final #cup-table>div:first-child { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #9ea6c9; padding-block: 5px; }
+#results.final #cup-table>div:nth-child(even) { background: #ffffff08; }
+#results.final #cup-table .me { outline: 0; color: #ffe08a; background: linear-gradient(90deg, #ffcb4533, #ffcb4512 70%, transparent); box-shadow: inset 0 0 0 1px #ffcb45aa; }
+#cup-table .medal { justify-self: start; display: grid; place-items: center; width: 34px; height: 34px; margin: -4px 0; border-radius: 50%;
+  font-size: 11px; font-style: italic; font-weight: 1000; color: #3a2206; box-shadow: inset 0 -3px 0 #0003, 0 2px 4px #0007; overflow: visible !important; }
+#cup-table .m1 { background: radial-gradient(circle at 35% 30%, #fff3b0, #f2b927 55%, #b0700f); border: 2px solid #ffe27a; }
+#cup-table .m2 { background: radial-gradient(circle at 35% 30%, #ffffff, #c4ccd8 55%, #7c8698); border: 2px solid #e8eef6; color: #252b38; }
+#cup-table .m3 { background: radial-gradient(circle at 35% 30%, #ffd6b0, #d48548 55%, #8a4a1c); border: 2px solid #f2b386; }
+#cup-table .winner::after { content: ' ♛'; color: #ffcb45; }
+#results.final #again { min-width: 200px; text-transform: uppercase; letter-spacing: .04em; font-style: italic;
+  background: linear-gradient(#ffe48f, #f6b22e 60%, #dc8a14); box-shadow: 0 4px 0 #8f5410, 0 8px 18px #0008; }
+#results.final #again:active { transform: translateY(2px); box-shadow: 0 2px 0 #8f5410; }
+
+@media (max-width: 540px) {
+  #results.final { padding: 26px 14px 16px; }
+  #results.final::before, #results.final::after { display: none; }
+  #results.final #cup-you::before, #results.final #cup-you::after { display: none; }
+  #results.final #cup-table>div { font-size: 13px; column-gap: 10px; padding-inline: 6px; }
+  #cup-table .medal { width: 28px; height: 28px; font-size: 10px; }
+  #status-place { font-size: 40px; }
+}
+@media (max-height: 500px) {
+  #results.final { padding: 18px 14px 10px; }
+  #results.final #cup-you { font-size: 18px; margin: 0; }
+  #cup-sub { margin-bottom: 4px; font-size: 11px; }
+  #results.final #cup-table { margin-bottom: 6px; }
+  #results.final #cup-table>div { padding-block: 1px; font-size: 12px; }
+  #cup-table .medal { width: 22px; height: 22px; font-size: 9px; margin: 0; }
+  #status-place { font-size: 32px; }
+  #finish-status { top: 52px; }
+}
+
+/* ---- idle: a warning before you are out of the race ---- */
+#idle { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); padding: 10px 20px; border-radius: 12px; background: #1b2140ee;
+  border: 1px solid #ffd46799; color: #ffe08a; font-size: 18px; font-weight: 900; white-space: nowrap; text-align: center; }
+#idle.out { background: #5a1a28ee; border-color: #ff8a9a99; color: #ffd5db; font-size: 24px; letter-spacing: .04em; }
+@media (max-width: 540px) { #idle { font-size: 14px; white-space: normal; width: 80vw; } }

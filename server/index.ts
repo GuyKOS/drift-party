@@ -379,7 +379,7 @@ function takeInputs(room: Room) {
       room.race.inputs[seat] = { ...current, boost: false, reset: false };
       state.debt++;
     }
-    room.race.ghost[seat] = !room.sockets.has(seat);
+    room.race.ghost[seat] = !room.sockets.has(seat) || room.race.out[seat];
   });
 }
 

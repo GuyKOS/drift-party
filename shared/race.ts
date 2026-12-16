@@ -37,6 +37,10 @@ export type Race = {
   inputs: (Input | null)[];
   /** Karts of people who are not connected: they stop and nothing touches them. */
   ghost: boolean[];
+  /** People out of this race for doing nothing (IDLE_OUT seconds with no key held): DNF, a ghost, and not waited for. */
+  out: boolean[];
+  /** Seconds each person has held no key, while racing. */
+  quiet: number[];
   phase: Phase;
   /** Race clock (s): 0 when the countdown starts, COUNTDOWN at the green light. */
   time: number;
@@ -67,6 +71,7 @@ export function createRace(course: CourseId, humans: { name: string; vehicle: nu
     course, track, drivers, karts,
     inputs: drivers.map(d => (d.human ? { throttle: 0, steer: 0 } : null)),
     ghost: drivers.map(d => d.human),
+    out: drivers.map(() => false), quiet: drivers.map(() => 0),
     phase: 'waiting', time: 0,
   };
 }
@@ -94,6 +99,7 @@ export function nextLeg(prev: Race, course: CourseId, random: (n: number) => num
     course, track, drivers: prev.drivers.map(d => ({ ...d })), karts,
     inputs: prev.drivers.map(d => (d.human ? { throttle: 0, steer: 0 } : null)),
     ghost: prev.drivers.map(d => d.human),
+    out: prev.drivers.map(() => false), quiet: prev.drivers.map(() => 0),
     phase: 'waiting', time: 0,
   };
 }
@@ -133,14 +139,40 @@ export function startRace(race: Race): void {
   if (race.phase === 'waiting') race.phase = 'countdown';
 }
 
-/** One server step. The race ends when everyone has finished, 30 s after the winner, or after MAX_RACE. */
+/**
+ * A person who holds no key this long while racing is out of the race (did not finish), so a player who joins and
+ * never plays (or leaves) cannot keep the others waiting: the race ends once everyone left has finished or is out.
+ */
+export const IDLE_OUT = 30;
+
+/**
+ * Whether an input shows someone playing: steering, drifting, boosting, braking or a reset. Holding the accelerator alone
+ * does not count (on a phone the kart accelerates by itself), and nobody gets round a lap for 30 s without steering.
+ */
+export const playing = (input: Input | null): boolean =>
+  !!input && (input.steer !== 0 || input.throttle < 0 || !!input.drift || !!input.boost || !!input.reset);
+
+/** The idle clock for one step: who held a key, who is out now. */
+function watchIdle(race: Race): void {
+  race.drivers.forEach((d, i) => {
+    if (!d.human || race.out[i] || race.karts[i].finished !== null) return;
+    race.quiet[i] = playing(race.inputs[i]) ? 0 : race.quiet[i] + STEP;
+    if (race.quiet[i] >= IDLE_OUT) race.out[i] = true;
+  });
+}
+
+/** One server step. The race ends when everyone has finished (or is out for idling), 30 s after the winner, or after MAX_RACE. */
 export function stepRace(race: Race): void {
   if (race.phase === 'waiting' || race.phase === 'ended') return;
   race.time += STEP;
   if (race.phase === 'countdown' && race.time >= COUNTDOWN) race.phase = 'racing';
   if (race.phase !== 'racing') return;
+  // An out kart stops where it is and nothing touches it.
+  race.out.forEach((out, i) => { if (out) { race.inputs[i] = { throttle: 0, steer: 0 }; race.ghost[i] = true; } });
   advance(race.track, race.karts, race.inputs, race.ghost, race.time);
-  if (finishRemaining(race.karts, race.time) === 0 || race.time >= COUNTDOWN + MAX_RACE) race.phase = 'ended';
+  watchIdle(race);
+  const racing = race.karts.filter((_, i) => !race.out[i]);
+  if (!racing.length || finishRemaining(racing, race.time) === 0 || race.time >= COUNTDOWN + MAX_RACE) race.phase = 'ended';
 }
 
 /**
