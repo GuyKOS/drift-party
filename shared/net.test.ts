@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { botInput, KART, rescue } from './kart';
-import { advance, COUNTDOWN, IDLE_OUT, playing, createRace, gridSize, legOf, matchResults, MAX_RACE, nextLeg, otherCourse, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
+import { advance, COUNTDOWN, NOBODY_PLAYS, playing, createRace, gridSize, legOf, matchResults, MAX_RACE, nextLeg, otherCourse, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
 
 const fixed = (n: number) => n - 1; // no shuffle
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ name: 'P' + i, vehicle: 0, driver: 0 }));
@@ -171,34 +171,50 @@ test('A finished race is kept as its order and times from the green light', () =
   assert.equal(leg.order[0], 0);
 });
 
-test('Someone who holds no key for IDLE_OUT seconds is out: DNF, a ghost, and the race does not wait for them', () => {
+test('Someone AFK stays in the race: it ends 30 s after the first kart over the line, by that order', () => {
   const race = createRace('circuit', people(2), fixed);
+  race.ghost = [false, false];
   startRace(race);
-  let steps = 0;
-  while (race.phase !== 'ended' && steps < (COUNTDOWN + IDLE_OUT + 5) / STEP) {
-    // Seat 0 plays (steers now and then, as anyone racing does); seat 1 holds nothing.
-    race.inputs[0] = { throttle: 1, steer: Math.floor(steps / 120) % 2 ? 0.2 : -0.2 };
+  for (let n = 0; n < (COUNTDOWN + MAX_RACE + 5) / STEP && race.phase !== 'ended'; n++) {
+    // Seat 0 races; seat 1 holds nothing the whole time.
+    race.inputs[0] = botInput(race.karts[0], race.track, 0);
     race.inputs[1] = { throttle: 0, steer: 0 };
     stepRace(race);
-    steps++;
   }
-  assert.deepEqual(race.out, [false, true]);
-  assert.equal(race.ghost[1], true);
-  assert.equal(race.phase, 'racing', 'seat 0 is still racing');
+  assert.equal(race.phase, 'ended');
+  assert.equal(race.abandoned, false);
+  assert.equal(race.ghost[1], false, 'still in the race, not a ghost');
+  const winner = race.karts[0].finished;
+  assert.ok(winner !== null && race.karts[1].finished === null);
+  assert.ok(race.time <= winner + 30 + STEP, 'ended at ' + race.time + ', winner at ' + winner);
+  assert.deepEqual(legOf(race).order, [0, 1]);
 });
 
-test('When everyone is idle the race ends after IDLE_OUT seconds instead of MAX_RACE', () => {
+test('When nobody plays for NOBODY_PLAYS seconds the race stops with no result (abandoned)', () => {
   const race = createRace('snow', people(2), fixed);
   startRace(race);
   let steps = 0;
   while (race.phase !== 'ended' && steps < (COUNTDOWN + MAX_RACE) / STEP) {
+    // Throttle alone (a phone left alone drives forward by itself) is not playing.
     race.inputs[0] = race.inputs[1] = { throttle: 1, steer: 0 };
     stepRace(race);
     steps++;
   }
   assert.equal(race.phase, 'ended');
-  assert.ok(Math.abs(race.time - (COUNTDOWN + IDLE_OUT)) < 0.1, 'ended at ' + race.time);
-  assert.deepEqual(race.karts.map(k => k.finished), [null, null]);
+  assert.equal(race.abandoned, true);
+  assert.ok(Math.abs(race.time - (COUNTDOWN + NOBODY_PLAYS)) < 0.1, 'ended at ' + race.time);
+});
+
+test('One person playing now and then keeps the race going', () => {
+  const race = createRace('snow', people(2), fixed);
+  startRace(race);
+  for (let n = 0; n < (COUNTDOWN + NOBODY_PLAYS + 30) / STEP && race.phase !== 'ended'; n++) {
+    race.inputs[0] = { throttle: 0, steer: n % 3000 === 0 ? 1 : 0 }; // a tap every 50 s
+    race.inputs[1] = { throttle: 0, steer: 0 };
+    stepRace(race);
+  }
+  assert.equal(race.abandoned, false);
+  assert.equal(race.phase, 'racing');
 });
 
 test('Holding the accelerator alone is not playing; steering, braking or drifting is', () => {

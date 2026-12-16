@@ -39,14 +39,16 @@ boost. There are no bots: only the players race, one kart each. The lowest total
     Anyone who has not picked gets a random kart.
   - If the whole roster is connected but nobody starts, the race starts by itself 90 s after the first player joined.
 - **The match is two races**, one on each course, 3 laps each. Each race ends at the first of these:
-  - every kart still in the race has finished;
+  - every kart has finished;
   - 30 s after the first kart finishes;
   - 6 minutes after the start.
-- **Idle players are out.** A player who goes 30 s in a race without steering, braking, drifting, boosting or a
-  reset is out of that race: their kart stops, turns to a ghost and counts as not finished (DNF). The race does not
-  wait for them, so if everyone is idle the race ends 30 s after the start. Holding the throttle alone does not count,
-  because on touch the kart drives forward by itself. The page warns from 15 s: "Still there? Steer or you are out".
-- **Between the races** the first race's order shows for 8 s (no button), then the page reloads itself into the
+- **Idle players a- **AFK players stay in.** Nobody is put out for doing nothing: an AFK kart just sits where it is. Once anyone
+  finishes, the 30 s countdown above ends the race, and the order at that moment is the result.
+- **Nobody playing calls the match off.** If no player in the race steers, brakes, drifts, boosts or resets for
+  3 minutes, the match is cancelled: no result goes to the platform, nobody wins or loses coins, and the page shows
+  why with only Back to the lobby (`leave`; no `ended`). Opening the same match again says it was cancelled. Holding
+  the throttle alone does not count, because on touch the kart drives forward by itself.
+ces** the first race's order shows for 8 s (no button), then the page reloads itself into the
   second race. Everyone keeps their seat and kart; there is no garage. The second race starts when everyone who was
   connected has loaded it, or 30 s after the break at most. `ended` is sent only after the second race, once.
 - **Ranking rule:** players who finished both races first, by total time over both; then players who finished one

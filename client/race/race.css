@@ -344,8 +344,3 @@ body:has(#garage:not([hidden])) #sound { top: auto; bottom: 10px; left: 10px; tr
   #finish-status { top: 52px; }
 }
 
-/* ---- idle: a warning before you are out of the race ---- */
-#idle { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); padding: 10px 20px; border-radius: 12px; background: #1b2140ee;
-  border: 1px solid #ffd46799; color: #ffe08a; font-size: 18px; font-weight: 900; white-space: nowrap; text-align: center; }
-#idle.out { background: #5a1a28ee; border-color: #ff8a9a99; color: #ffd5db; font-size: 24px; letter-spacing: .04em; }
-@media (max-width: 540px) { #idle { font-size: 14px; white-space: normal; width: 80vw; } }

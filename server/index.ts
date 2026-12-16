@@ -83,6 +83,8 @@ type Room = {
   resumes: Map<string, number>;
 };
 const rooms = new Map<string, Room>();
+/** Platform matches called off (roster missing, or nobody played): opening one again does not start it over. */
+const cancelledMatches = new Set<string>();
 const bindings = new WeakMap<WebSocket, { room: Room; seat: number }>();
 
 // ---- the page (dist/) ----
@@ -297,6 +299,7 @@ wss.on('connection', ws => {
       let room = rooms.get(session.sessionId);
       if (!room) {
         if (session.status === 'finished') throw new Error('This match has already ended.');
+        if (cancelledMatches.has(session.sessionId)) throw new Error('This match was cancelled. Nobody won or lost coins. Start a new match from the lobby.');
         room = createRoom(session.sessionId, session.roster.map(entry => entry.username), ids, false);
         rooms.set(session.sessionId, room);
       }
@@ -379,7 +382,7 @@ function takeInputs(room: Room) {
       room.race.inputs[seat] = { ...current, boost: false, reset: false };
       state.debt++;
     }
-    room.race.ghost[seat] = !room.sockets.has(seat) || room.race.out[seat];
+    room.race.ghost[seat] = !room.sockets.has(seat);
   });
 }
 
@@ -394,6 +397,7 @@ setInterval(() => {
         if (cancelled) send(ws, { t: 'error', message: 'Not everyone joined in time, so this match was cancelled. Nobody won or lost coins.' });
         ws.close(4002, 'Room expired');
       }
+      if (cancelled) cancelledMatches.add(key);
       rooms.delete(key);
       continue;
     }
@@ -420,6 +424,17 @@ setInterval(() => {
     for (let n = 0; n < due && !over(); n++) {
       takeInputs(room);
       stepRace(race);
+      if (race.abandoned) {
+        // Nobody played for NOBODY_PLAYS: call the match off. No result goes to the platform, so nobody wins or loses
+        // coins; the pages show why, with only Back to the lobby (no `ended`: there is no result to show).
+        for (const ws of room.sockets.values()) {
+          send(ws, { t: 'error', message: 'Nobody played for 3 minutes, so this match was cancelled. Nobody won or lost coins. Start a new match from the lobby.' });
+          ws.close(4002, 'Match cancelled');
+        }
+        if (!room.local) cancelledMatches.add(key);
+        rooms.delete(key);
+        break;
+      }
       if (++room.steps % SEND_EVERY === 0 || over()) {
         for (const [seat, ws] of room.sockets) sendState(room, seat, ws);
       }

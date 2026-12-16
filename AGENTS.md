@@ -25,8 +25,8 @@ on the **NAKA Lite** platform inside an iframe. Talk to the user in Thai; code, 
     person on the roster who is connected.
   - Whoever did not pick gets a random vehicle and driver. The race also starts by itself 90 s after the first join.
   - The race then has its own 3-2-1 on the grid.
-  - In a race, 30 s with no steer, brake, drift, boost or reset puts a player out (DNF, ghost); the race does not
-    wait for them (`IDLE_OUT` in shared/race.ts).
+  - AFK players are never put out. If nobody in a race steers, brakes, drifts, boosts or resets for 3 minutes
+    (`NOBODY_PLAYS` in shared/race.ts), the server cancels the match: no result, no coins, Back only.
 - Nothing is committed (no commits in this repo yet). **Commit or push only when the user asks.**
 
 ## Run and check

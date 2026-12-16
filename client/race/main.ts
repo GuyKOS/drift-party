@@ -7,7 +7,7 @@ import { harbor } from './harbor';
 import * as THREE from 'three';
 import { embedded, toPlatform } from '../../docs/game-kit/naka-platform.client';
 import { finishRemaining, botInput, collideKarts, gridKart, KART, lapOf, rescue, standings, stepKart, type Input, type Kart } from '../../shared/kart';
-import { advance, COUNTDOWN as START_AT, IDLE_OUT, LANES, playing, unpackInput, unpackKart } from '../../shared/race';
+import { advance, COUNTDOWN as START_AT, LANES, unpackInput, unpackKart } from '../../shared/race';
 import { heightAt, SNOW, snowUnderpasses, CIRCUIT, tunnels, underpasses } from '../../shared/track';
 import { connectRace, onlineSession, type Net, type RaceState } from './net';
 import { createEndFlow, wirePlatformResult } from '../end-flow';
@@ -246,8 +246,6 @@ for (const [id, key] of [['t-left', 'left'], ['t-right', 'right'], ['t-brake', '
   button.addEventListener('pointerdown', e => { e.preventDefault(); held[key] = true; touched = true; button.setPointerCapture(e.pointerId); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => { held[key] = false; });
 }
-/** Seconds with no key held while racing online, and whether that put you out of this race (see IDLE_OUT). */
-let idleFor = 0, idleOut = false, playedAt = 0;
 function myInput(): Input {
   const down = (...codes: string[]) => codes.some(c => keys.has(c));
   const brake = down('KeyS', 'ArrowDown') || held.brake;
@@ -490,11 +488,6 @@ function updateHud() {
       '  ·  ' + finished + '/' + karts.length + ' finished  ·  ' + Math.ceil(remaining) + 's';
   }
   $('wrong').hidden = !(phase === 'racing' && me.finished === null && facing < -0.35 && Math.abs(me.speed) > 3);
-  const idle = $('idle');
-  const warn = !!net && phase === 'racing' && me.finished === null && (idleOut || idleFor >= IDLE_OUT - 15);
-  idle.hidden = !warn;
-  if (warn) idle.textContent = idleOut ? 'OUT · no keys for ' + IDLE_OUT + ' s' : 'Still there? Steer or you are out in ' + Math.ceil(IDLE_OUT - idleFor) + ' s';
-  idle.classList.toggle('out', idleOut);
   drawMinimap();
 }
 
@@ -821,15 +814,7 @@ renderer.setAnimationLoop(now => {
     if (phase === 'countdown' && time >= raceStart) phase = 'racing';
     if (net) {
       // Every step's input goes to the server, and your kart drives with it now instead of waiting for the reply.
-      // The server's idle rule, kept here too so the page can warn first and stop the kart when you are out.
-      let input = myInput();
-      if (phase === 'racing' && karts[YOU].finished === null && !idleOut) {
-        // Counted on the race clock, which follows the server's, not in steps this page happens to run.
-        if (playing(input)) playedAt = time;
-        idleFor = time - Math.max(playedAt, raceStart);
-        if (idleFor >= IDLE_OUT) idleOut = true;
-      }
-      if (idleOut) input = { throttle: 0, steer: 0 };
+      const input = myInput();
       net.push(input);
       if (phase !== 'countdown') advance(track, karts, others.map((o, i) => (i === YOU ? input : o)), ghost, time);
       boostTap = resetTap = false;

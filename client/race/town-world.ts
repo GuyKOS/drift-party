@@ -201,7 +201,8 @@ export function buildTownWorld(track: Track): { scene: THREE.Scene; update(time:
       for(const y of [65,155,245]){
         ctx.beginPath();ctx.moveTo(54,y-40);ctx.lineTo(256,y+36);ctx.lineTo(458,y-40);ctx.stroke();
       }
-      ctx.translate(256,398);ctx.rotate(Math.PI);
+      // Flipped upside down only: the pad's UVs flip it back, so it reads the right way round to the driver.
+      ctx.translate(256,398);ctx.scale(1,-1);
       ctx.fillStyle='#ffffff';ctx.font='italic 950 105px Arial';ctx.textAlign='center';ctx.fillText('JUMP',0,0);
     });
     const paint = new THREE.MeshBasicMaterial({map:jumpPaint,toneMapped:false});

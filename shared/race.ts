@@ -37,10 +37,10 @@ export type Race = {
   inputs: (Input | null)[];
   /** Karts of people who are not connected: they stop and nothing touches them. */
   ghost: boolean[];
-  /** People out of this race for doing nothing (IDLE_OUT seconds with no key held): DNF, a ghost, and not waited for. */
-  out: boolean[];
-  /** Seconds each person has held no key, while racing. */
-  quiet: number[];
+  /** Seconds of racing in which nobody played (see `playing`); NOBODY_PLAYS of them and the match is called off. */
+  quiet: number;
+  /** Nobody played for NOBODY_PLAYS: the race ended with no result (the server cancels the match). */
+  abandoned: boolean;
   phase: Phase;
   /** Race clock (s): 0 when the countdown starts, COUNTDOWN at the green light. */
   time: number;
@@ -71,7 +71,7 @@ export function createRace(course: CourseId, humans: { name: string; vehicle: nu
     course, track, drivers, karts,
     inputs: drivers.map(d => (d.human ? { throttle: 0, steer: 0 } : null)),
     ghost: drivers.map(d => d.human),
-    out: drivers.map(() => false), quiet: drivers.map(() => 0),
+    quiet: 0, abandoned: false,
     phase: 'waiting', time: 0,
   };
 }
@@ -99,7 +99,7 @@ export function nextLeg(prev: Race, course: CourseId, random: (n: number) => num
     course, track, drivers: prev.drivers.map(d => ({ ...d })), karts,
     inputs: prev.drivers.map(d => (d.human ? { throttle: 0, steer: 0 } : null)),
     ghost: prev.drivers.map(d => d.human),
-    out: prev.drivers.map(() => false), quiet: prev.drivers.map(() => 0),
+    quiet: 0, abandoned: false,
     phase: 'waiting', time: 0,
   };
 }
@@ -140,10 +140,11 @@ export function startRace(race: Race): void {
 }
 
 /**
- * A person who holds no key this long while racing is out of the race (did not finish), so a player who joins and
- * never plays (or leaves) cannot keep the others waiting: the race ends once everyone left has finished or is out.
+ * When nobody in the race plays for this long, the race stops and the match is called off: no result, no coins, and
+ * the players start a new match from the lobby. One person playing is enough to keep it going; anyone idle (AFK) just
+ * stays where they are, and the race still ends 30 s after the first kart over the line.
  */
-export const IDLE_OUT = 30;
+export const NOBODY_PLAYS = 180;
 
 /**
  * Whether an input shows someone playing: steering, drifting, boosting, braking or a reset. Holding the accelerator alone
@@ -152,27 +153,19 @@ export const IDLE_OUT = 30;
 export const playing = (input: Input | null): boolean =>
   !!input && (input.steer !== 0 || input.throttle < 0 || !!input.drift || !!input.boost || !!input.reset);
 
-/** The idle clock for one step: who held a key, who is out now. */
-function watchIdle(race: Race): void {
-  race.drivers.forEach((d, i) => {
-    if (!d.human || race.out[i] || race.karts[i].finished !== null) return;
-    race.quiet[i] = playing(race.inputs[i]) ? 0 : race.quiet[i] + STEP;
-    if (race.quiet[i] >= IDLE_OUT) race.out[i] = true;
-  });
-}
-
-/** One server step. The race ends when everyone has finished (or is out for idling), 30 s after the winner, or after MAX_RACE. */
+/**
+ * One server step. The race ends when everyone has finished, 30 s after the winner, or after MAX_RACE; or, with no
+ * result (`abandoned`), when nobody has played for NOBODY_PLAYS.
+ */
 export function stepRace(race: Race): void {
   if (race.phase === 'waiting' || race.phase === 'ended') return;
   race.time += STEP;
   if (race.phase === 'countdown' && race.time >= COUNTDOWN) race.phase = 'racing';
   if (race.phase !== 'racing') return;
-  // An out kart stops where it is and nothing touches it.
-  race.out.forEach((out, i) => { if (out) { race.inputs[i] = { throttle: 0, steer: 0 }; race.ghost[i] = true; } });
   advance(race.track, race.karts, race.inputs, race.ghost, race.time);
-  watchIdle(race);
-  const racing = race.karts.filter((_, i) => !race.out[i]);
-  if (!racing.length || finishRemaining(racing, race.time) === 0 || race.time >= COUNTDOWN + MAX_RACE) race.phase = 'ended';
+  race.quiet = race.drivers.some((d, i) => d.human && playing(race.inputs[i])) ? 0 : race.quiet + STEP;
+  if (race.quiet >= NOBODY_PLAYS) race.abandoned = true;
+  if (race.abandoned || finishRemaining(race.karts, race.time) === 0 || race.time >= COUNTDOWN + MAX_RACE) race.phase = 'ended';
 }
 
 /**
