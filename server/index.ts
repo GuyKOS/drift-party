@@ -154,6 +154,8 @@ function join(ws: WebSocket, room: Room, seat: number, look: unknown) {
   const resume = secret();
   room.resumes.set(resume, seat);
   bindings.set(ws, { room, seat });
+  // A new page counts its inputs from 0 again (a reload, the next race, or opened again from the lobby).
+  if (room.seats[seat]) Object.assign(room.seats[seat], { queue: [], ack: 0, idle: HOLD_STEPS, debt: 0 });
   room.firstJoin ||= Date.now();
   if (room.leg === 0 && room.race.phase === 'waiting' && look) Object.assign(room.race.drivers[seat], lookOf(look));
   if (room.leg > 0) room.loaded.add(seat);
@@ -344,7 +346,7 @@ function legEnded(room: Room, now: number) {
   room.nextAt = now + INTERMISSION_MS;
   room.expected = new Set(room.sockets.keys());
   room.loaded = new Set();
-  room.seats.forEach(state => Object.assign(state, { queue: [], idle: HOLD_STEPS, debt: 0 }));
+  room.seats.forEach(state => Object.assign(state, { queue: [], ack: 0, idle: HOLD_STEPS, debt: 0 }));
   for (const ws of room.sockets.values()) send(ws, { t: 'next', course, in: INTERMISSION_MS });
 }
 
