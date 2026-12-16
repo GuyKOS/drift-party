@@ -7,6 +7,7 @@
 import { sessionIdFromUrl, takeLaunchToken, toPlatform } from '../../docs/game-kit/naka-platform.client';
 import type { Input } from '../../shared/kart';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
+import type { Round } from '../../shared/cup';
 import { packInput, type CourseId, type Driver } from '../../shared/race';
 import { createEndFlow } from '../end-flow';
 import type { Lobby, LobbyView } from './garage';
@@ -28,6 +29,12 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
   const storageKey = 'drift-party:' + session;
   let resume: string | null = null;
   try { resume = sessionStorage.getItem(storageKey); } catch { /* storage may be off in a frame */ }
+  // Between the races of a match the page reloads itself with its resume token in the fragment (in case storage is off).
+  const carried = new URLSearchParams(location.hash.slice(1)).get('resume');
+  if (carried) {
+    resume = carried;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   const endFlow = createEndFlow(true, toPlatform);
   let socket: WebSocket | undefined;
   let terminal = false;
@@ -38,6 +45,7 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
   let drivers: Driver[] = [];
   let onState: (state: RaceState) => void = () => {};
   let onDrivers: (drivers: Driver[]) => void = () => {};
+  let onNext: (course: CourseId, inMs: number) => void = () => {};
   // The garage before the race.
   let mySeat = -1, started = false;
   let lobby: Extract<ServerMessage, { t: 'lobby' }> | undefined;
@@ -63,6 +71,12 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
 
   return new Promise<{
     seat: number; course: CourseId; endFlow: typeof endFlow;
+    /** Which race of the match this is (0-based), of `legs`, and the races already run. */
+    leg: number; legs: number; past: Round[];
+    /** The match goes on after this race: `course` next, the page should move on in `inMs`. */
+    onNext(next: (course: CourseId, inMs: number) => void): void;
+    /** Reloads this page into the next race of the match, keeping its seat. */
+    reloadForNext(): void;
     /** The garage: pick, ready, the host's start, and what everyone else is doing. */
     lobby: Lobby;
     readonly drivers: Driver[];
@@ -94,6 +108,15 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
               joined = true;
               resolve({
                 seat: message.seat, course: message.course, endFlow, lobby: lobbyControls,
+                leg: message.leg, legs: message.legs, past: message.past,
+                onNext(next) { onNext = next; },
+                reloadForNext() {
+                  // Only this page (the game's own frame) navigates; never the platform around it.
+                  terminal = true;
+                  socket?.close();
+                  history.replaceState(null, '', location.pathname + location.search + '#resume=' + encodeURIComponent(resume ?? ''));
+                  location.reload();
+                },
                 get drivers() { return drivers; },
                 listen(state, changed) { onState = state; onDrivers = changed; },
                 push(input) {
@@ -123,6 +146,9 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
           case 'lobby':
             lobby = message;
             showLobby();
+            break;
+          case 'next':
+            onNext(message.course, message.in);
             break;
           case 'state':
             if (message.phase !== 'waiting' && !started) {

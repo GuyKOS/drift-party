@@ -1,3 +1,4 @@
+import type { Round } from './cup';
 import type { CourseId, Driver, PackedInput, Phase } from './race';
 
 /** What a client may send. The server checks every field. */
@@ -13,8 +14,16 @@ export type ClientMessage =
 
 /** What the server sends. */
 export type ServerMessage =
-  /** You are in. `seat` is your kart. Sent again after a reconnect. */
-  | { t: 'joined'; resume: string; seat: number; course: CourseId }
+  /**
+   * You are in. `seat` is your kart. Sent again after a reconnect. `leg`: which race of the match this is (0-based) of
+   * `legs`; `past`: the races already run (course, order and times), for the summary at the end.
+   */
+  | { t: 'joined'; resume: string; seat: number; course: CourseId; leg: number; legs: number; past: Round[] }
+  /**
+   * The race just ended, and the match goes on: the next race is on `course`. The page shows this race's result,
+   * then reloads into the next race (its seat comes back with the resume token) after `in` ms.
+   */
+  | { t: 'next'; course: CourseId; in: number }
   /** Who drives each kart; sent on joining and whenever it changes before the start. */
   | { t: 'drivers'; drivers: Driver[] }
   /**

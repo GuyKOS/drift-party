@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { botInput, KART, rescue } from './kart';
-import { advance, COUNTDOWN, createRace, gridSize, MAX_RACE, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
+import { advance, COUNTDOWN, createRace, gridSize, legOf, matchResults, MAX_RACE, nextLeg, otherCourse, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
 
 const fixed = (n: number) => n - 1; // no shuffle
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ name: 'P' + i, vehicle: 0, driver: 0 }));
@@ -125,4 +125,41 @@ test('back on track never moves a kart along the lap', () => {
   assert.equal(k.speed, 0);
   assert.ok(Math.abs(k.lateral) < 0.5);
   assert.ok(KART.laps > 0);
+});
+
+test('A match is two races: the second keeps the drivers on the other course, people at the back again', () => {
+  const first = createRace('circuit', [{ name: 'A', vehicle: 1, driver: 2 }, { name: 'B', vehicle: 0, driver: 3 }], n => n - 1);
+  const second = nextLeg(first, otherCourse(first.course), () => 0);
+  assert.equal(second.course, 'snow');
+  assert.equal(second.phase, 'waiting');
+  assert.deepEqual(second.drivers.map(d => [d.name, d.vehicle, d.driver, d.human]), first.drivers.map(d => [d.name, d.vehicle, d.driver, d.human]));
+  assert.notEqual(second.drivers[0], first.drivers[0], 'a copy, not the same objects');
+  // People start behind every bot.
+  const behind = (race: typeof second) => Math.min(...race.karts.slice(0, 2).map(k => -k.progress)) > Math.max(...race.karts.slice(2).map(k => -k.progress));
+  assert.ok(behind(second));
+  assert.deepEqual(second.ghost.slice(0, 3), [true, true, false]);
+});
+
+test('The match result ranks people over both races by total time, finishers of both first', () => {
+  const race = createRace('circuit', [{ name: 'A', vehicle: 0, driver: 0 }, { name: 'B', vehicle: 0, driver: 0 }, { name: 'C', vehicle: 0, driver: 0 }], () => 0);
+  const n = race.karts.length;
+  const order = (...front: number[]) => [...front, ...Array.from({ length: n }, (_, i) => i).filter(i => !front.includes(i))];
+  const times = (t: Record<number, number | null>) => Array.from({ length: n }, (_, i) => (i in t ? t[i] : 300_000 + i));
+  // A wins race 1 by a lot, B wins race 2 by a little: A is ahead on total time. C did not finish race 2.
+  const first = { id: 'circuit', order: order(0, 1, 2), times: times({ 0: 200_000, 1: 220_000, 2: 210_000 }) };
+  const last = { id: 'snow', order: order(1, 0, 2), times: times({ 0: 215_000, 1: 210_000, 2: null }) };
+  const result = matchResults(first, last, race.drivers);
+  assert.deepEqual(result.map(r => [r.seat, r.rank]), [[0, 1], [1, 2], [2, 3]]);
+  // Race points over both: A 12 + 11, B 11 + 12, C 10 + 0.
+  assert.deepEqual(result.map(r => r.score), [23, 23, 10]);
+});
+
+test('A finished race is kept as its order and times from the green light', () => {
+  const race = createRace('circuit', [{ name: 'A', vehicle: 0, driver: 0 }], () => 0);
+  race.karts[0].finished = COUNTDOWN + 200.5;
+  const leg = legOf(race);
+  assert.equal(leg.id, 'circuit');
+  assert.equal(leg.times[0], 200_500);
+  assert.equal(leg.times[1], null);
+  assert.equal(leg.order[0], 0);
 });

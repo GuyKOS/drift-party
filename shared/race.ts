@@ -4,6 +4,7 @@
  */
 import { botInput, collideKarts, finishRemaining, gridKart, rescue, standings, stepKart, type Input, type Kart } from './kart';
 import { CIRCUIT, SNOW, type Track } from './track';
+import { cupTable, type Round } from './cup';
 
 /** Physics step (s). The server and the page both drive at 60 steps a second. */
 export const STEP = 1 / 60;
@@ -64,6 +65,54 @@ export function createRace(course: CourseId, humans: { name: string; vehicle: nu
     ghost: drivers.map(d => d.human),
     phase: 'waiting', time: 0,
   };
+}
+
+/** A match is this many races, one on each course, back to back; the result counts them all. */
+export const LEGS = 2;
+/** The other course, for the second race. */
+export const otherCourse = (course: CourseId): CourseId => (course === 'circuit' ? 'snow' : 'circuit');
+
+/**
+ * The next race of the match: the same drivers in the same karts (people keep their pick, a test room's bots stay
+ * bots), on `course`, waiting for the start. People start at the back again, in a new random order.
+ */
+export function nextLeg(prev: Race, course: CourseId, random: (n: number) => number): Race {
+  const track = COURSES[course];
+  const people = prev.drivers.filter(d => d.human).length;
+  const size = prev.drivers.length;
+  const back = Array.from({ length: people }, (_, i) => size - people + i);
+  for (let i = back.length - 1; i > 0; i--) {
+    const j = random(i + 1);
+    [back[i], back[j]] = [back[j], back[i]];
+  }
+  let person = 0, bot = 0;
+  const karts = prev.drivers.map((d, i) => d.human ? gridKart(track, back[person++], 1) : gridKart(track, bot++, 0.86 + (i % 4) * 0.035));
+  return {
+    course, track, drivers: prev.drivers.map(d => ({ ...d })), karts,
+    inputs: prev.drivers.map(d => (d.human ? { throttle: 0, steer: 0 } : null)),
+    ghost: prev.drivers.map(d => d.human),
+    phase: 'waiting', time: 0,
+  };
+}
+
+/** A finished race as the match keeps it: the course, the finishing order and each kart's time (ms from the green light, null: did not finish). */
+export function legOf(race: Race): Round {
+  return {
+    id: race.course,
+    order: standings(race.karts),
+    times: race.karts.map(k => (k.finished === null ? null : Math.round((k.finished - COUNTDOWN) * 1000))),
+  };
+}
+
+/**
+ * The whole match's result for the people: the order over both races (more races finished first, then the lower total
+ * time, then the last race's order; see shared/cup.ts), ranked 1..n among the people only. `score`: race points added
+ * over both races (first of 12 gets 12, last 1, did not finish 0). By seat.
+ */
+export function matchResults(first: Round, last: Round, drivers: Driver[]): { seat: number; rank: number; score: number }[] {
+  const points = (round: Round, id: number) => (round.times[id] === null ? 0 : round.order.length - round.order.indexOf(id));
+  const order = cupTable(first, last).map(row => row.id).filter(id => drivers[id].human);
+  return order.map((seat, n) => ({ seat, rank: n + 1, score: points(first, seat) + points(last, seat) })).sort((a, b) => a.seat - b.seat);
 }
 
 /** One step for every kart: people with their input (a bot drives a null one), then bumps between the karts that touch. */

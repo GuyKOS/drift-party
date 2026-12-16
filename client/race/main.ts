@@ -5,7 +5,7 @@
 import { cupTable, type Round } from '../../shared/cup';
 import { harbor } from './harbor';
 import * as THREE from 'three';
-import { toPlatform } from '../../docs/game-kit/naka-platform.client';
+import { embedded, toPlatform } from '../../docs/game-kit/naka-platform.client';
 import { finishRemaining, botInput, collideKarts, gridKart, KART, lapOf, rescue, standings, stepKart, type Input, type Kart } from '../../shared/kart';
 import { advance, COUNTDOWN as START_AT, LANES, unpackInput, unpackKart } from '../../shared/race';
 import { heightAt, SNOW, snowUnderpasses, CIRCUIT, tunnels, underpasses } from '../../shared/track';
@@ -108,10 +108,17 @@ await loadKart();
 // Online: the track loads while the party is in the garage, so the race can start the moment they are ready.
 const worldLoading = net ? course.build(track) : undefined;
 const raceStarting = net ? waitForStart(net) : undefined;
-const selection = await garage(renderer, course.name, course.id, previewCup || (!localRace && !net) || params.has('continue'), net?.lobby);
+// The second race of a match on the platform: no garage (the pick stays), straight to the grid.
+const laterLeg = !!net && net.leg > 0;
+if (laterLeg) audio.music(null);
+const selection = await garage(renderer, course.name, course.id, previewCup || (!localRace && !net) || params.has('continue') || laterLeg, laterLeg ? undefined : net?.lobby);
 loading.textContent = 'Loading track...';
 audio.music(null);
 const world = await (worldLoading ?? course.build(track));
+if (laterLeg) {
+  loading.hidden = false;
+  loading.textContent = 'Race ' + (net!.leg + 1) + ' of ' + net!.legs + ' · ' + course.name + ' · waiting for the other racers…';
+}
 // Online: the field the server made (people first, then bots), as the race starts.
 const firstState = await raceStarting;
 if (net) DRIVERS.splice(0, DRIVERS.length, ...net.drivers.map(d => ({ ...d, name: d.name + (d.human ? '' : ' (bot)') })));
@@ -502,8 +509,14 @@ function showCup(order:number[]) {
   $('cup-next').textContent=previewCup?'Back to garage':first?'New Grand Prix':'Next: '+other.name;
   $('cup-next').onclick=()=>{location.search=previewCup?'?track='+course.id:'?track='+other.id+'&continue';};
   results.classList.toggle('final',!!first);
-  if(!first)return;
-  // Final: just each driver's time on the two courses and the place they add up to (lowest total time wins).
+  if(first)showFinal(first,round,other.name);
+}
+/** The two-race final: each driver's time on both courses and the place they add up to (lowest total time wins). */
+function showFinal(first:Round,round:Round,firstName:string) {
+  $('cup').hidden=false;
+  results.classList.add('final');
+  $('cup-you').textContent='';
+  $('cup-table').replaceChildren();
   const table=cupTable(first,round);
   const place=table.findIndex(r=>r.id===YOU)+1;
   $('cup-you').textContent=place===1?'You win the Grand Prix!':'You placed '+place+(['st','nd','rd'][place-1]??'th');
@@ -514,7 +527,7 @@ function showCup(order:number[]) {
     row.append(cell);
   });
   const head=document.createElement('div');
-  cells(head,['#','Driver',other.name,course.name]);
+  cells(head,['#','Driver',firstName,course.name]);
   $('cup-table').append(head);
   table.forEach(({id,a,b},i)=>{
     const row=document.createElement('div');
@@ -554,9 +567,34 @@ function showResults() {
   $('pause').hidden = true;
   results.classList.remove('final');
   showCup(order);
+  if (net && betweenRaces()) {
+    // Between the races: this race's order, and the next race on its way. No button: the match is not over.
+    $('again').hidden = true;
+    $('result-title').textContent = 'Race ' + (net.leg + 1) + ' of ' + net.legs + ' · ' + $('result-title').textContent;
+    showNext();
+  } else if (net && net.past.length) {
+    const first = net.past[0];
+    showFinal(first, thisRound(), courses.find(c => c.id === first.id)!.name);
+    $('cup-label').textContent = 'DRIFT PARTY  /  FINAL RESULT';
+  }
   if (net) $('again').focus({ preventScroll: true });
   results.hidden = false;
   results.scrollTop = 0;
+}
+/** This race as the match keeps it (see shared/race.ts legOf). */
+function thisRound(): Round {
+  return { id: course.id, order: standings(karts), times: karts.map(k => (k.finished === null ? null : Math.round((k.finished - raceStart) * 1000))) };
+}
+/** The platform's match has another race after this one. */
+function betweenRaces() { return !!net && net.leg + 1 < net.legs; }
+/** The order over the whole match so far (both races on the last one). */
+function matchOrder() {
+  return net && net.past.length ? cupTable(net.past[0], thisRound()).map(r => r.id) : standings(karts);
+}
+let nextAt = 0, nextName = '';
+function showNext() {
+  const left = Math.max(0, Math.ceil((nextAt - performance.now()) / 1000));
+  $('record').textContent = nextAt ? 'Next race: ' + nextName + (left ? ' in ' + left + ' s' : ' — loading…') : 'Next race coming up…';
 }
 function bestRace(id: string) {
   try {
@@ -611,6 +649,14 @@ if (net) {
   // On the platform there is no pause, restart, garage or menu: the result's one button goes back to the lobby.
   $('pause').hidden = true;
   wirePlatformResult(net.endFlow, $('again') as HTMLButtonElement, ['tracks', 'cup-next'].map(id => $(id) as HTMLButtonElement));
+  // Opened on its own (a test tab, not in the platform's frame) there is no lobby to hear `leave`: go to the start page.
+  if (!embedded) $('again').addEventListener('click', () => { location.href = location.pathname; });
+  net.onNext((next, inMs) => {
+    nextAt = performance.now() + inMs;
+    nextName = courses.find(c => c.id === next)!.name;
+    const tick = setInterval(() => { if (!results.hidden) showNext(); }, 250);
+    setTimeout(() => { clearInterval(tick); net!.reloadForNext(); }, inMs);
+  });
 }
 menu.onclose = () => { last = performance.now(); ($('pause') as HTMLElement).blur(); audio.pause(false); };
 menu.onkeydown = e => { if (e.code === 'KeyP' && !e.repeat) menu.close(); };
@@ -713,8 +759,8 @@ function finishRace() {
   placeCamera(0, true);
   finishHold = me.finished === null ? 0 : Math.max(0, 2.5 - (time - me.finished));
   $('pause').hidden = true;
-  const people = standings(karts).filter(i => DRIVERS[i].human);
-  net!.endFlow.finish(people[0] === YOU);
+  // The platform hears `ended` once, after the last race of the match; between races the page moves on by itself.
+  if (!betweenRaces()) net!.endFlow.finish(matchOrder().filter(i => DRIVERS[i].human)[0] === YOU);
   if (!finishHold) showResults();
 }
 

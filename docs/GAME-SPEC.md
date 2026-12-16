@@ -13,9 +13,9 @@ For the NAKA Lite platform team, with the request for a server key. The contract
 | Game server address (wss / https) | `wss://drift-party.onrender.com/ws` (same service as the page) |
 | Team / contact | _(fill in)_ |
 
-A 3D kart racer for a party. Everyone picks a kart and a driver in the garage, then races 3 laps. Drifting charges
-a boost. Bots fill the rest of the grid (12 karts). There are two courses, a night harbour city and a snowy
-village; the course is picked per match.
+A 3D kart racer for a party. Everyone picks a kart and a driver in the garage, then races both courses back to back,
+3 laps each: a night harbour city and a snowy village (which comes first depends on the match). Drifting charges a
+boost. Bots fill the rest of the grid (12 karts). The lowest total time over both races wins.
 
 ## 2. Mode
 
@@ -38,12 +38,16 @@ village; the course is picked per match.
   - The first connected player on the roster (the host) may start early, but only when the whole roster is connected.
     Anyone who has not picked gets a random kart.
   - If the whole roster is connected but nobody starts, the race starts by itself 90 s after the first player joined.
-- **The race** is 3 laps. It ends at the first of these:
+- **The match is two races**, one on each course, 3 laps each. Each race ends at the first of these:
   - every kart has finished;
   - 30 s after the first kart finishes;
   - 6 minutes after the start.
-- **Ranking rule:** the order the players crossed the line; players who did not finish come after them, ordered by
-  how far they got. Bots are not in the result: ranks are among the players, 1..n.
+- **Between the races** the first race's order shows for 8 s (no button), then the page reloads itself into the
+  second race. Everyone keeps their seat and kart; there is no garage. The second race starts when everyone who was
+  connected has loaded it, or 30 s after the break at most. `ended` is sent only after the second race, once.
+- **Ranking rule:** players who finished both races first, by total time over both; then players who finished one
+  race, by that time; then the rest. A full tie goes by the second race's order. Bots are not in the result: ranks
+  are among the players, 1..n.
 - **Ties:** none; every player gets a different rank.
 - **A player who leaves mid-match:**
   - Their kart stops and nothing collides with it.
@@ -51,14 +55,14 @@ village; the course is picked per match.
   - They are ranked by how far they got (usually last), and they still appear in the result.
 - **A player who never connects:** if the whole roster is not connected 120 s after the match was created, the match
   is cancelled. No race is run and no result is sent, so nobody is paid. The race never starts with someone missing.
-- **Shortest realistic match:** about 200 s. A flawless run is about 210 s on the harbour course; the physical minimum
-  at full boost all the way is about 167 s.
+- **Shortest realistic match:** about 7 minutes (two races of about 200 s, plus the break and the countdowns). The
+  physical minimum at full boost all the way is about 167 s a race, so about 350 s for the match.
 
 ## 5. Result numbers
 
 | Field | What the game sends |
 |---|---|
-| score | Race points: a finisher gets `12 - place + 1`, where place counts all 12 karts, bots included. Did not finish: 0. |
+| score | Race points added over both races: a finisher gets `12 - place + 1` per race, where place counts all 12 karts, bots included. Did not finish a race: 0 for it. |
 | ko | 0 |
 | xp | 0 |
 | revives / hunts | 0 |
@@ -71,7 +75,7 @@ The result goes to `reportResult` once per match, with every roster player.
 | | |
 |---|---|
 | Base coins per player | _(platform team)_ |
-| Shortest paid match (seconds) | Suggested: **150**. This is below any real race (about 167 s at the very least), so quitting at once pays nothing. |
+| Shortest paid match (seconds) | Suggested: **330**. This is below any real match (about 350 s at the very least), so quitting early pays nothing. |
 
 ## 7. Server
 

@@ -10,7 +10,9 @@ on the **NAKA Lite** platform inside an iframe. Talk to the user in Thai; code, 
     only "play it on NAKA Lite"): the garage, then you against the bots, run entirely in the page. There are two
     courses, Harbor Grand Prix (`circuit`) and Snowbell Circuit (`snow`), with 12 karts each, and a two-race Grand
     Prix (`shared/cup.ts`).
-  - **NAKA Lite** (`?session=...#token=...`): the game server runs one race per session (`shared/race.ts`).
+  - **NAKA Lite** (`?session=...#token=...`): the game server runs one match per session: both courses back to back
+    (`LEGS`, `nextLeg`, `matchResults` in `shared/race.ts`). Between races the page reloads itself with `#resume=` and
+    rejoins its seat; `ended` and the one result come after the second race.
     - People take the first karts; bots fill the rest of the grid.
     - The page sends its input every step and predicts its own kart with the same physics.
     - The server sends its state 20 times a second; the page reconciles with each one.

@@ -23,9 +23,21 @@ export function takeLaunchToken(): string | null {
 /** The session id the platform put in the query (`?session=...`). Not a secret. */
 export const sessionIdFromUrl = (): string | null => new URLSearchParams(location.search).get('session');
 
+/**
+ * The platform page's origin. After the game reloads itself (the next race of a match) `document.referrer` is the game's own
+ * address, so the origin found on the first load is kept for this tab, and the frame's ancestor is asked first where the browser can.
+ */
 function parentOrigin(): string {
+  const key = 'naka-platform.parent-origin';
   try {
-    return document.referrer ? new URL(document.referrer).origin : '*';
+    const ancestor = location.ancestorOrigins?.[0];
+    const referrer = document.referrer ? new URL(document.referrer).origin : '';
+    const found = ancestor && ancestor !== 'null' ? ancestor : referrer && referrer !== location.origin ? referrer : '';
+    if (found) {
+      try { sessionStorage.setItem(key, found); } catch { /* storage blocked in the frame */ }
+      return found;
+    }
+    try { return sessionStorage.getItem(key) || '*'; } catch { return '*'; }
   } catch {
     return '*';
   }
