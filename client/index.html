@@ -14,7 +14,7 @@
     <div id="stage"></div>
     <div class="caption"><strong id="ride-name"></strong><button id="rotate" aria-label="Rotate preview">&#8635;</button></div>
     <section class="grid-room">
-      <header>Starting grid <button id="solo-now" hidden>Race solo now</button><span id="ready-count" role="status">Connecting...</span></header>
+      <header><span>Starting grid</span><i class="rule"></i><span id="ready-count" role="status">Connecting...</span></header>
       <div id="lineup"></div>
     </section>
   </section>
@@ -22,7 +22,13 @@
     <h1>Garage</h1>
     <h2>Vehicle</h2><div id="rides" class="tiles"></div>
     <h2 id="driver-label">Driver</h2><div id="faces" class="tiles"></div>
-    <button id="go" disabled>Connecting?</button>
+    <div id="lobby-status">
+      <p><b>Lobby status:</b> <span id="status-line">Connecting&hellip;</span><span id="status-ok" hidden>&#10003;</span></p>
+      <div id="status-bar"></div>
+      <small id="status-note"></small>
+    </div>
+    <button id="solo-now" hidden><b>&#9654; Start now</b><small>Host can start the match immediately</small></button>
+    <button id="go" disabled><b>Connecting&hellip;</b></button>
     <small id="room-note" class="room-note">Live garage &middot; Each player races bots separately</small>
   </section>
 </main>

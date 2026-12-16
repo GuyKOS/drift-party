@@ -447,10 +447,14 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
   other.onclick = () => {
     try { localStorage.setItem('kart.garage', JSON.stringify({vehicle,driver})); } catch {}
   };
+  const shot = document.createElement('img');
+  shot.className = 'venue-shot';
+  shot.alt = '';
+  shot.src = (snow ? new URL('../assets/garage/course-snow.jpg', import.meta.url) : new URL('../assets/garage/course-circuit.jpg', import.meta.url)).href;
   if (lobby) {
-    el('venue').replaceChildren(course);
+    el('venue').replaceChildren(course, shot);
     el('room-note').textContent = 'Party garage \u00b7 Everyone races together';
-  } else el('venue').replaceChildren(course,other);
+  } else el('venue').replaceChildren(course, other, shot);
   stage.append(canvas);
   const studio = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
@@ -542,8 +546,27 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     const solo = el('solo-now');
     const list = el('lineup');
     let done = false, ready = false;
+    /** A big button: its label and a small line under it. */
+    const label = (button: HTMLElement, main: string, sub: string) => {
+      const b = document.createElement('b'), small = document.createElement('small');
+      b.textContent = main;
+      small.textContent = sub;
+      button.replaceChildren(b, small);
+    };
+    /** The lobby status box: how many are ready, a bar with a piece per player, and what happens next. */
+    const status = (seats: { ready: boolean; here: boolean }[], note: string) => {
+      const n = seats.filter(p => p.ready && p.here).length;
+      el('status-line').textContent = n + ' / ' + seats.length + ' players ready';
+      el('status-ok').hidden = n < seats.length;
+      el('status-bar').replaceChildren(...seats.map(p => {
+        const piece = document.createElement('i');
+        piece.className = p.ready && p.here ? 'on' : p.here ? 'here' : '';
+        return piece;
+      }));
+      el('status-note').textContent = note;
+    };
     let retry: number;
-    type Seat = { id: number; vehicle: number; driver: number; ready: boolean; label?: string; status?: string };
+    type Seat = { id: number; vehicle: number; driver: number; ready: boolean; label?: string; status?: string; host?: boolean; away?: boolean };
     function thumbnail(button: HTMLButtonElement) {
       const src = button.querySelector('canvas')!;
       const image = src.cloneNode() as HTMLCanvasElement;
@@ -553,15 +576,19 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     function row(p: Seat, mine: boolean) {
       const card = document.createElement('div');
       card.className = 'seat' + (p.ready ? ' ready' : '');
-      const label = document.createElement('strong');
-      label.textContent = p.label ?? 'P' + p.id + (mine ? ' \u00b7 You' : '');
-      const status = document.createElement('span');
-      status.textContent = p.status ?? (p.ready ? '\u2713 Ready' : 'Choosing');
+      const name = document.createElement('strong');
+      // The name can be cut short on a small card; the host's crown stays.
+      name.append(Object.assign(document.createElement('span'), { className: 'who', textContent: p.label ?? 'P' + p.id + (mine ? ' \u00b7 You' : '') }));
+      if (p.host) name.append(Object.assign(document.createElement('em'), { className: 'crown', textContent: '\u265b', title: 'Host' }));
+      name.title = name.textContent ?? '';
+      const pill = document.createElement('span');
+      pill.textContent = p.status ?? (p.ready ? '\u2713 Ready' : 'Choosing\u2026');
+      pill.className = p.away ? 'away' : p.ready ? 'on' : '';
       const details = document.createElement('small');
       details.textContent = (vehicles[p.vehicle] ?? vehicles[0]) + ' / ' + drivers[p.driver];
       card.append(thumbnail(rides[vehicleIds.indexOf(p.vehicle)] ?? rides[0]));
       card.append(thumbnail(faces[p.driver]));
-      card.append(label, status, details);
+      card.append(name, pill, details);
       return card;
     }
     function connect() {
@@ -572,6 +599,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
       };
       notify = () => { ready = false; send(); };
       ws.onopen = send;
+      label(solo, '\u25b6 Race solo now', 'Skip the wait and race the bots');
       solo.onclick = () => {
         done = true;
         ws.close();
@@ -592,10 +620,12 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
         solo.hidden = !ready || state.seconds > 0;
         const total = state.roster.filter(p => p.ready).length;
         count.textContent = state.seconds ? 'Starting in ' + state.seconds + '\u2026' : total + ' / ' + state.roster.length + ' ready';
+        status(state.roster.map(p => ({ ready: p.ready, here: true })), state.seconds ? 'Race starts in ' + state.seconds + ' s' : 'Everyone ready: the race starts');
+        list.classList.toggle('many', state.roster.length > 2);
         list.replaceChildren(...[me, ...state.roster.filter(p => p !== me)].map(p => row(p, p === me)));
         go.disabled = false;
         go.classList.toggle('confirmed', ready);
-        go.textContent = ready ? '\u2713 Ready \u00b7 Cancel' : 'Ready up';
+        label(go, ready ? 'Cancel ready' : '\u2713 Ready', ready ? 'Waiting for the others' : 'Ready to race');
         go.onclick = () => { ready = !ready; send(); };
       };
       ws.onclose = event => {
@@ -606,7 +636,8 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
         count.textContent = event.code === 4001 ? 'Grid full - Retrying...' : 'Offline - Reconnecting...';
         go.disabled = false;
         go.classList.remove('confirmed');
-        go.textContent = 'Race solo';
+        label(go, 'Race solo', 'No garage connection: race the bots now');
+        status([], 'Offline - reconnecting');
         go.onclick = () => { done = true; clearTimeout(retry); resolve(); };
         retry = window.setTimeout(connect, 3000);
       };
@@ -622,7 +653,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
         lobby.ready(!view.seats.find(p => p.you)!.ready);
       };
       solo.onclick = () => lobby.force();
-      solo.textContent = 'Start now';
+      label(solo, '\u25b6 Start now', 'Host can start the match immediately');
       function show() {
         if (!view || done) return;
         const me = view.seats.find(p => p.you)!;
@@ -630,14 +661,18 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
         const starts = left(view.startsIn), auto = left(view.autoIn), cancel = left(view.cancelIn);
         const here = view.seats.filter(p => p.present);
         count.textContent = starts !== null ? 'Starting in ' + Math.ceil(starts / 1000) + '\u2026'
-          : view.seats.filter(p => p.ready && p.present).length + ' / ' + view.seats.length + ' ready'
-            + (here.length < view.seats.length ? ' \u00b7 waiting for ' + (view.seats.length - here.length) : '')
-            + (auto !== null && auto < 30_000 ? ' \u00b7 auto start ' + Math.ceil(auto / 1000) + 's' : '')
-            + (cancel !== null && cancel < 60_000 ? ' \u00b7 cancels in ' + Math.ceil(cancel / 1000) + 's' : '');
+          : view.seats.filter(p => p.ready && p.present).length + ' / ' + view.seats.length + ' ready';
+        const notes = [
+          starts !== null ? 'Race starts in ' + Math.ceil(starts / 1000) + ' s' : '',
+          here.length < view.seats.length ? 'Waiting for ' + (view.seats.length - here.length) + ' to join' : '',
+          auto !== null && auto < 30_000 ? 'Auto start in ' + Math.ceil(auto / 1000) + ' s' : '',
+          cancel !== null && cancel < 60_000 ? 'Cancels in ' + Math.ceil(cancel / 1000) + ' s' : '',
+        ].filter(Boolean);
+        status(view.seats.map(p => ({ ready: p.ready, here: p.present })), notes.join(' \u00b7 ') || 'The race starts 3 s after everyone is ready');
         solo.hidden = !view.youHost || !view.forceable || starts !== null;
         go.disabled = false;
         go.classList.toggle('confirmed', me.ready);
-        go.textContent = me.ready ? '\u2713 Ready \u00b7 Cancel' : 'Ready';
+        label(go, me.ready ? 'Cancel ready' : '\u2713 Ready', me.ready ? 'Waiting for the others' : 'Ready to race');
       }
       lobby.watch(next => {
         if (done) return;
@@ -652,10 +687,12 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
           resolve();
           return;
         }
+        // More than two: small cards, so the whole party fits on screen at once.
+        list.classList.toggle('many', next.seats.length > 2);
         list.replaceChildren(...[me, ...next.seats.filter(p => p !== me)].map((p, i) => row({
           id: i + 1, vehicle: p.vehicle, driver: p.driver, ready: p.ready,
-          label: p.name + (p.you ? ' \u00b7 You' : '') + (p.host ? ' \u00b7 Host' : ''),
-          status: !p.present ? 'Not here' : p.ready ? '\u2713 Ready' : p.chosen ? 'Picked' : 'Choosing',
+          label: p.name + (p.you ? ' \u00b7 You' : ''), host: p.host, away: !p.present,
+          status: !p.present ? 'Not here' : p.ready ? '\u2713 Ready' : p.chosen ? 'Picked' : 'Choosing\u2026',
         }, p.you)));
         show();
       });

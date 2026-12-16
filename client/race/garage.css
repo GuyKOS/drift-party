@@ -58,7 +58,7 @@
 .seat canvas:nth-child(2) { grid-column:2; justify-self:start; width:86px; border-radius:50%; background:#344263; border:2px solid #899ecd; }
 .seat canvas:only-of-type { grid-column:1/3; justify-self:center; }
 .seat strong { grid-area:1/1; font-size:16px; }
-.seat span { grid-area:1/2; justify-self:end; font-size:13px; font-weight:800; color:#ffd783; padding:4px 10px; background:#090f2366; border-radius:20px; }
+.seat > span { grid-area:1/2; justify-self:end; font-size:13px; font-weight:800; color:#ffd783; padding:4px 10px; background:#090f2366; border-radius:20px; }
 .seat small { grid-column:1/3; text-align:center; color:#d7e6ff; font-size:14px; font-weight:650; }
 .seat.ready { border-color:#52e6b880; background:#0e383e; }
 .ready span { color:#78ffd0; }
@@ -72,7 +72,7 @@
   .seat canvas { width:82px; }
   .seat canvas:nth-child(2) { width:57px; }
   .seat strong { font-size:12px; }
-  .seat span { font-size:11px; padding:3px 5px; }
+  .seat > span { font-size:11px; padding:3px 5px; }
   .seat small { font-size:11px; }
   .room-note { margin-top:10px; }
 }
@@ -83,12 +83,10 @@
   .seat { padding:4px 10px; grid-template-rows:auto 48px auto; }
   .seat canvas { width:72px; }
   .seat canvas:nth-child(2) { width:52px; }
-  .seat strong, .seat span, .seat small { font-size:12px; }
+  .seat strong, .seat > span, .seat small { font-size:12px; }
 }
 
 .grid-room header { align-items:center; flex-wrap:wrap; gap:4px; }
-#garage #solo-now { background:#ffcf54; color:#171423; font-size:13px; padding:8px 12px; border-radius:9px; }
-@media(max-width:460px){ #garage #solo-now { order:3; width:100%; } }
 
 #gate-tip { position:absolute; top:7px; left:7%; right:7%; z-index:1; font-size:clamp(11px,1vw,15px); font-weight:700; pointer-events:none; text-shadow:0 1px 4px #051322; }
 
@@ -98,3 +96,96 @@
 @media(max-width:720px){ #venue {font-size:10px;letter-spacing:.04em;margin:0 4%} #venue a{font-size:11px;margin-left:7px;padding:6px 8px} #venue::before{display:none} }
 
 #rides { grid-template-columns: repeat(3,minmax(0,1fr)); }
+
+/* ---- garage polish: course picture, grid header, seat pills, lobby status, two-line buttons ---- */
+#venue { position: relative; z-index: 1; }
+.venue-shot { position: absolute; left: 0; top: calc(100% + 14px); display: block; width: clamp(150px, 15vw, 230px); aspect-ratio: 16/9; object-fit: cover;
+  border-radius: 12px; border: 2px solid #9fd8ff88; box-shadow: 0 8px 24px #0008, 0 0 0 4px #ffffff10; }
+.grid-room header { flex-wrap: nowrap; gap: 14px; }
+.grid-room header .rule { flex: 1; height: 1px; background: linear-gradient(90deg, #8fb4ff55, #8fb4ff22); }
+#ready-count { padding: 5px 14px; border: 1px solid #80edff66; border-radius: 20px; background: #0b1630cc; white-space: nowrap; }
+.seat strong { grid-column: 1/3; display: flex; min-width: 0; max-width: calc(100% - 8.5em); }
+.seat strong .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat .crown { flex: none; font-style: normal; color: #ffcb45; margin-left: 6px; }
+.seat > span { color: #ffc969; background: #2b220f99; border: 1px solid #ffc96999; letter-spacing: .04em; text-transform: uppercase; font-size: 12px; }
+.seat > span.on { color: #78ffd0; background: #0b3a2f99; border-color: #52e6b8aa; }
+.seat > span.away { color: #b4bdd6; background: #ffffff0c; border-color: #ffffff30; }
+
+#lobby-status { margin-top: clamp(16px, 3.4vh, 34px); padding: 12px 16px 12px; border: 1px solid #8fb4ff40; border-radius: 14px; background: #0b1226cc; }
+#lobby-status p { display: flex; align-items: center; gap: 6px; margin: 0 0 9px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #a9b9d9; font-weight: 800; }
+#status-line { color: #6ff0b8; }
+#status-ok { margin-left: auto; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #2fcf86; color: #062a1c; font-size: 12px; }
+#status-ok[hidden] { display: none; }
+#status-bar { display: flex; gap: 4px; height: 6px; }
+#status-bar i { flex: 1; border-radius: 4px; background: #ffffff1a; }
+#status-bar i.here { background: linear-gradient(90deg, #3aa8ff, #5fd0ff); }
+#status-bar i.on { background: linear-gradient(90deg, #2fcf86, #5ef0a8); }
+#status-note { display: block; margin-top: 8px; color: #8f9cbf; font-size: 11px; min-height: 1em; }
+
+#garage #go, #garage #solo-now { display: grid; place-items: center; gap: 2px; width: 100%; min-height: 62px; padding: 8px 12px;
+  border: 0; border-radius: 12px; font-style: normal; text-transform: none; }
+#garage #go b, #garage #solo-now b { font-size: 21px; font-weight: 950; letter-spacing: .02em; text-transform: uppercase; }
+#garage #go small, #garage #solo-now small { font-size: 12px; font-weight: 650; opacity: .8; }
+#garage #go { margin-top: 12px; background: linear-gradient(#ffe066, #ffc83a); color: #21180a; box-shadow: 0 4px #b87a21, 0 0 22px #ffcf5455; }
+#garage #go:hover:enabled { background: linear-gradient(#ffeb8f, #ffd157); }
+#garage #go.confirmed { background: linear-gradient(#8ff5cc, #5fe3b0); color: #08362a; box-shadow: 0 4px #268b78; }
+#garage #solo-now { margin-top: 12px; background: linear-gradient(#ffad3b, #ff8a1f); color: #2a1300; box-shadow: 0 4px #b2540f, 0 0 26px #ff9a3a66; }
+#garage #solo-now:hover:enabled { background: linear-gradient(#ffc061, #ff9a3a); }
+#garage #solo-now[hidden] { display: none; }
+#garage #solo-now + #go { margin-top: 10px; }
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .venue-shot { display: none; }
+  #lobby-status { margin-top: 8px; padding: 8px 12px; }
+  #lobby-status p { font-size: 11px; margin-bottom: 6px; }
+  #status-note { margin-top: 5px; }
+  #garage #go, #garage #solo-now { min-height: 46px; padding: 4px 10px; margin-top: 8px; }
+  #garage #go b, #garage #solo-now b { font-size: 17px; }
+  #garage #go small, #garage #solo-now small, #status-note { display: none; }
+  #lobby-status p { margin-bottom: 5px; }
+  .seat > span { font-size: 10px; }
+  .seat strong { max-width: calc(100% - 6.5em); }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .venue-shot { width: 120px; margin-top: 6px; }
+  .choices h1 { display: none; }
+  .choices h2:first-of-type { margin-top: 0; }
+  #lobby-status { margin-top: 8px; padding: 6px 10px; }
+  #lobby-status p { font-size: 10px; margin-bottom: 5px; }
+  #status-note { display: none; }
+  #garage #go, #garage #solo-now { min-height: 40px; padding: 3px 8px; margin-top: 8px; }
+  #garage #go b, #garage #solo-now b { font-size: 15px; }
+  #garage #go small, #garage #solo-now small { display: none; }
+}
+
+/* A bigger party (3-6): compact cards, avatar on the left, all of them on screen. */
+#lineup.many { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; max-height: none; overflow: visible; }
+#lineup.many .seat { grid-template-columns: auto minmax(0,1fr); grid-template-rows: auto auto auto; column-gap: 9px; row-gap: 2px;
+  padding: 8px 10px; border-radius: 12px; align-items: center; }
+#lineup.many .seat canvas:first-of-type { display: none; }
+#lineup.many .seat canvas:nth-child(2) { grid-area: 1/1/4/2; width: 50px; margin: 0; justify-self: start; }
+#lineup.many .seat strong { grid-area: 1/2; max-width: none; font-size: 13px; }
+#lineup.many .seat small { grid-area: 2/2; text-align: left; font-size: 11px; color: #a9bad8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lineup.many .seat > span { grid-area: 3/2; justify-self: start; padding: 1px 8px; font-size: 10px; white-space: nowrap; }
+@media (max-width: 720px) and (orientation: portrait) {
+  #lineup.many { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+  #lineup.many .seat { padding: 6px 8px; }
+  #lineup.many .seat canvas:nth-child(2) { width: 40px; }
+  #lineup.many .seat strong { font-size: 12px; }
+  #lineup.many .seat small { font-size: 10px; }
+  /* The showroom grows to hold every card; the kart keeps a fixed stage above them. */
+  #garage:has(#lineup.many) { grid-template-rows: auto auto; }
+  #garage:has(#lineup.many) .showroom { grid-template-rows: auto 210px auto auto; }
+  /* When the page scrolls, Ready (and the host's Start now) stay on screen at the bottom. */
+  .choices { overflow: visible; }
+  #garage #go { position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 2; }
+  #garage #solo-now { position: sticky; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 54px); z-index: 2; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #lineup.many { max-height: 104px; overflow: auto; gap: 5px; }
+  #lineup.many .seat { padding: 4px 8px; grid-template-rows: auto auto; }
+  #lineup.many .seat small { display: none; }
+  #lineup.many .seat canvas:nth-child(2) { grid-area: 1/1/3/2; width: 34px; }
+  #lineup.many .seat > span { grid-area: 2/2; }
+  #lineup.many .seat strong { font-size: 11px; }
+}
