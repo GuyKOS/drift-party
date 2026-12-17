@@ -58,7 +58,7 @@ function splitWheels(geometry: THREE.BufferGeometry) {
     const radius = (box.max.y - box.min.y) / 2;
     if (radius < 0.2 || radius > 0.26) throw new Error('Unexpected kart wheel bounds');
     g.translate(-center.x, -center.y, -center.z);
-    return { geometry: g, center, radius };
+    return { geometry: g, center, radius, halfWidth: (box.max.x - box.min.x) / 2 };
   });
   geometry.setIndex(parts[0]);
   return wheels;
@@ -168,10 +168,11 @@ export function buildKart(colour?: number): KartModel {
         'diffuseColor.rgb += vec3(0.048) * mask;',
       ].join('\n'));
   };
-  const wheels = source.wheels.map(({ geometry, center, radius }) => {
+  const wheels = source.wheels.map(({ geometry, center, radius, halfWidth }) => {
     const wheel = new THREE.Mesh(geometry, rubber);
     wheel.rotation.order = 'YXZ';
     wheel.position.copy(center);
+    wheel.userData.rim = { radius, offset: Math.sign(center.x) * halfWidth };
     wheel.castShadow = true;
     group.add(wheel);
     return { wheel, radius };

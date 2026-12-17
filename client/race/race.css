@@ -344,3 +344,103 @@ body:has(#garage:not([hidden])) #sound { top: auto; bottom: 10px; left: 10px; tr
   #finish-status { top: 52px; }
 }
 
+
+/* Race instruments. Scale the four groups from the same reference height. */
+#hud {
+  background: radial-gradient(ellipse 32vw 50vh at top left,#060d24b5,transparent), radial-gradient(ellipse 26vw 55vh at top right,#060d24b5,transparent);
+  --unit: clamp(10px, min(1.22vw, 2.25vh), 18px);
+  --edge: calc(var(--unit) * 2.1);
+  --top: max(env(safe-area-inset-top), calc(var(--unit) * 1.1));
+  --shadow: 0 2px 3px #030819, 0 0 9px #030819cf;
+}
+#hud :is(#place-box,#timer,#order,#pause) {
+  background: none; border: none; padding: 0; min-width: 0; color: white;
+  font: 700 var(--unit)/1.15 "Segoe UI",sans-serif; text-shadow: var(--shadow);
+}
+#hud :is(#place-box,#timer) { top: var(--top); }
+#hud #place-box { left: max(env(safe-area-inset-left),var(--edge)); column-gap: 2.5em; }
+#place-box::after { content:''; position:absolute; left:calc(100% - 4.8em); top:.2em; bottom:.3em; width:1px; background:#dbe4ff66; }
+#hud #place-box b:last-child { min-width:1.42em; }
+#hud :is(#place-box,#timer) small { font-size:1em; color:#c7cdda; letter-spacing:0; }
+#hud :is(#place-box,#timer) b { font: italic 700 2.5em/1.1 Arial,sans-serif; letter-spacing:-.045em; }
+#hud #place-box :is(i,span) { color:white; font:inherit; }
+#hud #pause { top:calc(var(--top) + 4em); left:max(env(safe-area-inset-left),var(--edge)); color:#c8cddd; transform:none; min-height:3em; }
+#hud #pause span { display:inline-block; width:.76em; height:.86em; margin-left:.15em; border-inline:.25em solid; border-radius:2px; vertical-align:-.05em; }
+#hud #minimap {
+  left:max(env(safe-area-inset-left),calc(var(--edge) - .45em)); top:calc(var(--top) + 7em);
+  width:13.2em; height:auto; font-size:var(--unit); filter:drop-shadow(0 2px 3px #080d22aa);
+}
+#hud:has(#pause[hidden]) #minimap { top:calc(var(--top) + 4.6em); }
+#hud :is(#timer,#order) { right:max(env(safe-area-inset-right),var(--edge)); text-align:right; }
+#hud #timer b { display:block; }
+#hud #timer small:nth-child(3) { margin-top:.75em; }
+#hud #timer #best { font-size:1.72em; margin:0; color:white; }
+#hud #order { display:block; top:calc(var(--top) + 9.25em); max-width:26vw; }
+#hud #order li { justify-content:flex-end; gap:.3em; font-size:1em; line-height:1.6; padding:0; }
+#hud #order li b { color:inherit; width:auto; font-size:inherit; }
+#hud #order li b::after { content:'.'; }
+#hud #order li i { display:none; }
+#hud #order li span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#hud #order li.me { background:linear-gradient(90deg,transparent,#0a1026ac); color:#ffda5c; }
+#hud.autopilot #order { max-height:40vh; overflow:auto; pointer-events:auto; }
+#hud #speedo {
+  --dial:calc(var(--unit) * 12.5); border-radius:50%; left:max(env(safe-area-inset-left),calc(var(--edge) - 6px));
+  bottom:max(env(safe-area-inset-bottom),1vh); background:radial-gradient(circle,#0b1c2bbf 30%,#0c14289c 59%,transparent 70%);
+  font-family:Arial,sans-serif; font-style:italic; text-shadow:0 0 10px #85ffd999,var(--shadow);
+}
+#hud #speedo svg { inset:0; width:100%; transform:none; }
+#dial .rim { fill:none; stroke-width:1.7; filter:drop-shadow(0 0 2px #90ffdd); }
+#dial text { font:italic 700 8px Arial,sans-serif; text-anchor:middle; dominant-baseline:central; }
+#needle { filter:drop-shadow(0 0 2px #ff6644); }
+#hud #speedo b { font-size:calc(var(--dial)*.245); margin-top:.2em; color:white; letter-spacing:-.045em; }
+#hud #speedo small { font-size:calc(var(--dial)*.082); color:#99f9d3; }
+#hud #turbo {
+  left:50%; transform:translateX(-50%); width:clamp(220px,27vw,410px); bottom:max(3.5vh,env(safe-area-inset-bottom));
+  padding:4px 10px; flex-flow:column; justify-content:center; gap:.35em; animation:none; box-shadow:none; border:0;
+  background:none; filter:drop-shadow(0 2px 4px #05091d); font:italic 700 var(--unit)/1.2 Arial,sans-serif;
+}
+#hud:has(#help:not([hidden])) #turbo { bottom:42px; }
+#hud #turbo::after { content:none; }
+#hud #turbo #turbo-label {
+  font-size:1em; text-align:center; color:transparent; background:linear-gradient(105deg,#a3ffee,#a6d8ff,#d397ff);
+  background-clip:text; filter:drop-shadow(0 0 4px #76cfff80);
+}
+#hud #turbo #boost-key { display:none; }
+#hud #turbo .meter {
+  width:100%; flex:none; height:1.45em; padding:3px; transform:skew(-25deg); border-radius:5px;
+  border:2px solid transparent; background:linear-gradient(#172138,#121c35) padding-box,linear-gradient(105deg,#93ffec,#d390ff) border-box;
+  box-shadow:-4px 0 10px #68ffe477,4px 0 10px #c168ff77,inset 0 0 6px #84bded;
+}
+#hud #turbo #charge { background:linear-gradient(100deg,#7cffdc,#b0dbff,#d082ff); border-radius:2px; box-shadow:0 0 7px #bdfcff; animation:none; }
+#hud #turbo:enabled .meter { filter:brightness(1.22); }
+@media (pointer:coarse),(max-width:780px) {
+  #hud { --edge:12px; }
+  #hud #speedo { bottom:112px; --dial:clamp(88px,17vh,135px); }
+  #hud #turbo { width:min(43vw,260px); }
+  #hud:has(#help:not([hidden])) #turbo { bottom:3.5vh; }
+}
+@media (pointer:coarse) and (orientation:landscape), (max-width:670px) and (orientation:landscape) {
+  #hud #turbo, #hud:has(#help:not([hidden])) #turbo { bottom:8px; width:min(33vw,250px); }
+  #hud #touch #t-left { left:12px; }
+  #hud #touch #t-right { left:calc(24px + clamp(52px,10vw,84px)); }
+  #hud #touch #t-brake { right:12px; }
+  #hud #touch #t-drift { right:calc(24px + clamp(52px,10vw,84px)); }
+  #hud #touch button { width:clamp(52px,10vw,84px); height:clamp(52px,10vw,84px); bottom:10px; }
+}
+@media (max-height:500px) {
+  #hud { --unit:10px; --edge:12px; --top:6px; }
+  #hud #minimap { width:min(11em,28vh); }
+  #hud #speedo { --dial:min(23vh,100px); bottom:8px; transform:none; }
+  #hud #order li { line-height:1.4; }
+  #hud #turbo #turbo-label { font-size:min(1em,1.65vw); }
+}
+@media (max-height:500px) and (pointer:coarse), (max-height:500px) and (max-width:640px) {
+  #hud #speedo { bottom:calc(14px + clamp(52px,10vw,84px)); }
+}
+@media (max-width:540px) and (orientation:portrait) {
+  #hud #order { max-width:34vw; }
+  #hud #minimap { width:29vw; }
+  #hud #turbo, #hud:has(#help:not([hidden])) #turbo { bottom:122px; width:44vw; }
+  #hud #turbo #turbo-label { font-size:2.35vw; }
+  #hud #speedo { --dial:25vw; }
+}

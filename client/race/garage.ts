@@ -8,7 +8,7 @@ import { controls, rigDriver, skinArms, fitCuffs } from './driver-rig';
 import { rollingWheels } from './rolling-wheels';
 
 // IDs 2 and 3 are retired; a saved selection of either falls back to 0.
-const vehicles: Record<number,string> = {0:'Crimson', 1:'Flame Rider', 4:'1913'};
+const vehicles: Record<number,string> = {0:'Crimson', 1:'Flame Rider', 4:'1913', 5:'Dragon Warlord'};
 const vehicleIds = Object.keys(vehicles).map(Number);
 const drivers = ['Raccoon', 'Bella', 'Hoodie', 'Sunny'];
 const files = [
@@ -53,7 +53,7 @@ async function load1913() {
   // of centimetres from where the model has it: the seated arms are shaped for that wheel.
   const [hubY, hubZ, tilt] = controls[4];
   const steeringWheel = scene.getObjectByName('Steering_Wheel')!;
-  steeringWheel.position.set(0, (hubY + RIDER_1913[1] - scene.position.y) / SCALE_1913, (hubZ + RIDER_1913[2]) / SCALE_1913);
+  steeringWheel.position.set(0, (hubY + dragonSeat[1] - scene.position.y) / SCALE_1913, (hubZ + dragonSeat[2]) / SCALE_1913);
   steeringWheel.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
   steeringWheel.scale.setScalar(1 / SCALE_1913);
   // 148 small meshes: merge the parts that move together (the body, each wheel, the steering wheel) by material, so a
@@ -66,6 +66,33 @@ async function load1913() {
   const group = new THREE.Group();
   group.add(scene);
   kart1913 = group;
+}
+// The original body spans 2 m. Match the 1.5 m grid width and keep the driver full size.
+const DRAGON_SCALE = .75;
+const dragonY = (y: number) => LIFT_1913 + y * DRAGON_SCALE;
+const dragonSeat = [0, dragonY(.38) - .39, -.02] as const;
+const dragonOutlet = [0, dragonY(.48), -1.04 * DRAGON_SCALE] as const;
+let dragon: THREE.Group;
+async function loadDragon() {
+  const { scene } = await loader.loadAsync(new URL('../assets/garage/dragon.glb', import.meta.url).href);
+  scene.scale.setScalar(DRAGON_SCALE);
+  scene.position.y = LIFT_1913;
+  const get = (name: string) => scene.getObjectByName(name)!;
+  // Normalize the supplied pivots to the same rig used by the 1913.
+  get('Wheel_FL_Pivot').name = 'Steer_FL';
+  get('Wheel_FR_Pivot').name = 'Steer_FR';
+  const wheel = get('Steering');
+  wheel.name = 'Steering_Wheel';
+  const [hubY, hubZ, tilt] = controls[4];
+  wheel.position.set(0, (hubY + RIDER_1913[1] - scene.position.y) / DRAGON_SCALE, (hubZ + RIDER_1913[2]) / DRAGON_SCALE);
+  // The rim lies in the local XZ plane with its centre 2 cm above the pivot.
+  wheel.rotation.x = tilt - Math.PI / 2;
+  wheel.scale.setScalar(1.16 / DRAGON_SCALE);
+  for (const child of wheel.children) child.position.y -= 0.02;
+  for (const name of ['Chassis', 'Steering_Wheel', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) mergeParts(get(name));
+  scene.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+  dragon = new THREE.Group();
+  dragon.add(scene);
 }
 /** Replace the meshes directly under `parent` by one mesh per material, in `parent`'s own space. */
 function mergeParts(parent: THREE.Object3D) {
@@ -86,11 +113,16 @@ function mergeParts(parent: THREE.Object3D) {
   for (const [material, parts] of byMaterial) parent.add(new THREE.Mesh(mergeGeometries(parts), material));
 }
 /** The 1913 kart's wheels, steering and steering wheel, turned each frame. */
-function drive1913(body: THREE.Object3D) {
+function driveRig(body: THREE.Object3D, isDragon: boolean) {
   const get = (name: string) => body.getObjectByName(name)!;
   const wheels = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'].map(name => {
     const node = get(name);
-    return { node, base: node.quaternion.clone(), radius: (name.startsWith('Wheel_F') ? 0.29 : 0.33) * SCALE_1913, angle: 0 };
+    const front = name.startsWith('Wheel_F');
+    const radius = front ? .29 : isDragon ? .34 : .33;
+    const halfWidth = isDragon ? (front ? .135 : .165) : (front ? .14 : .166);
+    const side = (name.endsWith('L') ? 1 : -1) * (isDragon ? -1 : 1);
+    node.userData.rim = { radius, offset: side * halfWidth };
+    return { node, base: node.quaternion.clone(), radius: radius * (isDragon ? DRAGON_SCALE : SCALE_1913), angle: 0 };
   });
   const steers = ['Steer_FL', 'Steer_FR'].map(name => { const node = get(name); return { node, base: node.quaternion.clone() }; });
   const wheel = get('Steering_Wheel');
@@ -442,35 +474,39 @@ export function makeRacer(vehicle: number, driver: number, colour?: number): Kar
   if (!vehicles[vehicle]) vehicle = 0;
   const frame = new THREE.Group();
   // The 1913 kart moves its own wheels and steering wheel; it leans with the frame like the others.
-  const own = vehicle === 4 ? kart1913!.clone(true) : undefined;
+  const own = vehicle === 5 ? dragon.clone(true) : vehicle === 4 ? kart1913!.clone(true) : undefined;
   if (own) frame.add(own);
-  const model = vehicle === 0 ? buildKart(colour) : { group: new THREE.Group(), animate: own ? drive1913(own) : () => {} };
+  const model = vehicle === 0 ? buildKart(colour) : { group: new THREE.Group(), animate: own ? driveRig(own, vehicle === 5) : () => {} };
   if (vehicle === 2) frame.scale.setScalar(0.79);
   const body = vehicle && !own ? assets[vehicle - 1].clone() : undefined;
-  const roll = rollingWheels(frame, vehicle, body);
+  const roll = own ? undefined : rollingWheels(frame, vehicle, body);
   if (body) frame.add(body);
   // It is built to the Crimson's size: the Crimson's seated pose, with hands on its own wheel (see controls[4]).
   const figure = seated(driver, own ? 0 : vehicle);
-  const {mesh:rider,turn} = rigDriver(figure,vehicle,driver);
+  const {mesh:rider,turn} = rigDriver(figure,own ? 4 : vehicle,driver);
   const control = body ?? model.group.children[0] as THREE.Mesh | undefined;
   if(control){
     fitSteering(control.geometry,vehicle);
     control.updateMorphTargets();
   }
   let steering = 0;
-  if (own) rider.position.set(...RIDER_1913);
+  if (own) rider.position.set(...(vehicle === 5 ? dragonSeat : RIDER_1913));
   frame.add(rider);
   let bodyLean = 0, tuck = 0, lastSpeed: number | undefined;
   model.group.add(frame);
-  model.group.userData.exhaust = [[0.37, 0.41, -1.22], flameOutlet, [0, 0.19, -0.79], crashOutlet, outlet1913][vehicle];
+  model.group.userData.exhaust = [[0.37, 0.41, -1.22], flameOutlet, [0, 0.19, -0.79], crashOutlet, outlet1913, dragonOutlet][vehicle];
   if (vehicle === 1 || own) frame.name = 'exhaust-chassis';
-  if (vehicle === 1 || own) model.group.userData.pipeAngle = pipeAngle;
-  model.group.userData.rear = [[0.61, 0.59], [0.524, 0.50], [0, 0.555], [0.678, 0.688], [0.65, 0.61]][vehicle];
+  if (vehicle === 1 || own) model.group.userData.pipeAngle = vehicle === 5 ? 0 : pipeAngle;
+  if (vehicle === 5) {
+    model.group.userData.jetScale = 1.85;
+    model.group.userData.lampZ = 1.42 * DRAGON_SCALE;
+  }
+  model.group.userData.rear = [[0.61, 0.59], [0.524, 0.50], [0, 0.555], [0.678, 0.688], [0.65, 0.61], [.82 * DRAGON_SCALE, .76 * DRAGON_SCALE]][vehicle];
   const move = model.animate;
   model.animate = (dt: number, steer: number, speed: number, drift = 0) => {
     steering = THREE.MathUtils.damp(steering, THREE.MathUtils.clamp(steer,-1,1), 17, dt);
     steer = steering;
-    const angle = steer * controls[vehicle][3];
+    const angle = steer * controls[own ? 4 : vehicle][3];
     turn(angle);
     if(control){
       const mesh=control;
@@ -479,7 +515,7 @@ export function makeRacer(vehicle: number, driver: number, colour?: number): Kar
       mesh.morphTargetInfluences![slot+1] = Math.cos(angle)-1;
     }
     move(dt, steer, speed);
-    roll(dt, speed, steer);
+    roll?.(dt, speed, steer);
     const pace = THREE.MathUtils.smoothstep(Math.abs(speed), 0, 22);
     const target = (drift || steer * 0.84) * pace * (vehicle === 2 && driver === 1 ? .64 : 1);
     bodyLean = THREE.MathUtils.damp(bodyLean, target, 9, dt);
@@ -527,7 +563,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     if (Number.isInteger(saved?.vehicle) && vehicles[saved.vehicle]) vehicle = saved.vehicle;
     if (Number.isInteger(saved?.driver) && drivers[saved.driver]) driver = saved.driver;
   } catch { /* Storage may be unavailable in an embedded frame. */ }
-  await Promise.all([...files.map(load), load1913()]);
+  await Promise.all([...files.map(load), load1913(), loadDragon()]);
   if (skip) return { vehicle, driver };
   const canvas = renderer.domElement;
   const stage = el('stage');
@@ -578,7 +614,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     button.append(image, name);
     return button;
   }
-  const rides = vehicleIds.map(i => tile(i === 4 ? kart1913! : i ? assets[i - 1] : crimson.group, false, vehicles[i]));
+  const rides = vehicleIds.map(i => tile(i === 5 ? dragon : i === 4 ? kart1913! : i ? assets[i - 1] : crimson.group, false, vehicles[i]));
   const faces = drivers.map((name, i) => tile(assets[3 + i], true, name));
   el('rides').replaceChildren(...rides);
   el('faces').replaceChildren(...faces);

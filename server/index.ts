@@ -128,7 +128,7 @@ const secret = () => randomBytes(24).toString('base64url');
 const courseFor = (session: string, people: number): CourseId =>
   people > gridSize('snow') || createHash('sha256').update(session).digest()[0] % 2 === 0 ? 'circuit' : 'snow';
 /** The vehicles a player can pick (2 and 3 are retired). */
-const VEHICLES = [0, 1, 4];
+const VEHICLES = [0, 1, 4, 5];
 const lookOf = (value: unknown) => {
   const look = value as { vehicle?: unknown; driver?: unknown } | null;
   const ok = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;

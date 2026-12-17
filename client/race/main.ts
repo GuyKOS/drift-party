@@ -14,6 +14,7 @@ import { createEndFlow, wirePlatformResult } from '../end-flow';
 import { garage, makeRacer } from './garage';
 import { loadKart, type KartModel } from './kart-model';
 import { raceFeatures } from './race-features';
+import { nitroTrails } from './nitro-trails';
 import { drivingEffects } from './driving-effects';
 import { buildTownWorld } from './town-world';
 import { createAudio } from './audio';
@@ -124,7 +125,7 @@ if (laterLeg) {
 // Online: the field the server made (people first, then bots), as the race starts.
 const firstState = await raceStarting;
 if (net) DRIVERS.splice(0, DRIVERS.length, ...net.drivers.map(d => ({ ...d, name: d.name + (d.human ? '' : ' (bot)') })));
-document.getElementById('field')!.textContent = '/ ' + DRIVERS.length;
+document.getElementById('field')!.textContent = '/' + DRIVERS.length;
 function waitForStart(net: Net) {
   return new Promise<RaceState>(resolve => {
     net.listen(state => { if (state.phase !== 'waiting') resolve(state); }, () => {});
@@ -172,6 +173,7 @@ function interpolatePoses(alpha: number) {
     const a = previous[i], v = Object.assign(visual[i], k);
     v.x = lerp(a.x, k.x, alpha);
     v.y = lerp(a.y, k.y, alpha);
+    v.vy = lerp(a.vy, k.vy, alpha);
     v.z = lerp(a.z, k.z, alpha);
     const turn = k.heading - a.heading;
     v.heading = a.heading + alpha * Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -272,7 +274,7 @@ const xs = track.samples.map(p => p.x), zs = track.samples.map(p => p.z);
 const box = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
 const mapScale = Math.min((minimap.width - 20) / (box.maxX - box.minX), (minimap.height - 20) / (box.maxZ - box.minZ));
 // Seen from the camera's start: south is down, so north (−z) is up on the map.
-const toMap = (x: number, z: number) => [10 + (x - box.minX) * mapScale, 10 + (z - box.minZ) * mapScale] as const;
+const toMap = (x: number, z: number) => [minimap.width / 2 + (x - (box.minX + box.maxX) / 2) * mapScale, minimap.height / 2 + (z - (box.minZ + box.maxZ) / 2) * mapScale] as const;
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const clock = (t: number) => {
   const m = Math.floor(t / 60), s = t - m * 60;
@@ -303,12 +305,8 @@ $('watch-self').onclick = () => watch(YOU);
 
 function drawMinimap() {
   mini.clearRect(0, 0, minimap.width, minimap.height);
-  mini.fillStyle = circuit ? '#10101c33' : '#10101cb0';
-  mini.beginPath();
-  mini.roundRect(0, 0, minimap.width, minimap.height, 10);
-  mini.fill();
   mini.lineJoin = 'round';
-  for (const [width, colour] of [[7, '#ffffff'], [4, '#2c2f45']] as const) {
+  for (const [width, colour] of [[14, '#10152ac9'], [12, '#c8cddd'], [9, '#606b83']] as const) {
     mini.lineWidth = width;
     mini.strokeStyle = colour;
     mini.beginPath();
@@ -325,19 +323,27 @@ function drawMinimap() {
     mini.closePath();mini.stroke();mini.fill();mini.restore();
   }
   const [sx, sy] = toMap(track.samples[0].x, track.samples[0].z);
-  mini.fillStyle = '#fff';
-  mini.fillRect(sx - 1, sy - 5, 2, 10);
+  mini.fillStyle = '#ff5438';
+  mini.fillRect(sx - 2, sy - 8, 4, 16);
   // Draw the camera target halo separately, preserving the player's marker.
   for (const i of [...karts.keys()].reverse()) {
+    if (i === YOU || ghost[i]) continue;
     const [x, y] = toMap(karts[i].x, karts[i].z);
     mini.fillStyle = hex(DRIVERS[i].colour);
-    mini.strokeStyle = i === YOU ? '#fff' : '#000';
-    mini.lineWidth = i === YOU ? 2 : 1;
+    mini.strokeStyle = '#f1f4ff';
+    mini.lineWidth = 1;
     mini.beginPath();
-    mini.arc(x, y, i === YOU ? 5 : 3.5, 0, Math.PI * 2);
+    mini.arc(x, y, 4, 0, Math.PI * 2);
     mini.fill();
     mini.stroke();
   }
+  mini.save();
+  mini.translate(...toMap(visual[YOU].x, visual[YOU].z));
+  mini.rotate(-visual[YOU].heading);
+  mini.beginPath();
+  mini.moveTo(0, 9); mini.lineTo(-6, -6); mini.lineTo(6, -6); mini.closePath();
+  mini.fillStyle = '#ffcf49'; mini.strokeStyle = '#161729'; mini.lineWidth = 2;
+  mini.fill(); mini.stroke(); mini.restore();
   if (watched !== YOU) {
     const [x, y] = toMap(karts[watched].x, karts[watched].z);
     mini.beginPath();
@@ -408,6 +414,26 @@ function updateRanks(order:number[]){
   }
 }
 
+// Draw the dial once. Only the needle moves during a race.
+const dial = $('dial');
+const angleAt = (fraction: number) => -130 + fraction * 260;
+function dialPoint(angle: number, radius: number) {
+  const rad = angle * Math.PI / 180;
+  return [Math.sin(rad) * radius, -Math.cos(rad) * radius];
+}
+const ticks = Array.from({ length: 46 }, (_, i) => {
+  const angle = angleAt(i / 45);
+  const [x, y] = dialPoint(angle, 33);
+  const ink = i >= 28 ? '#ff8978' : '#b0ffdf';
+  return `<path stroke="${ink}" stroke-width="${i % 5 ? .65 : 1.4}" transform="rotate(${angle})" d="M0 -45V-${i % 5 ? 42 : 39}"/>
+    ${i % 5 ? '' : '<text x="' + x + '" y="' + y + '" fill="' + ink + '">' + i / 5 + '</text>'}`;
+});
+dial.innerHTML = `<path d="M -35.24 29.57 A46 46 0 1 1 35.24 29.57" pathLength="100" stroke="#ff7765" class="rim"/>
+  <path d="M -35.24 29.57 A46 46 0 1 1 35.24 29.57" pathLength="100" stroke="#86ffcf" stroke-dasharray="62 100" class="rim"/>
+  ${ticks.join('')}<path id="needle" d="M-1.4 -21 L0 -46 L1.4 -21Z" fill="#ff7c54"/>`;
+const needle = $('needle');
+const playerLabel = 'You (' + ['Raccoon', 'Bella', 'Hoodie', 'Sunny'][DRIVERS[YOU].driver ?? selection.driver] + ')';
+
 function updateHud() {
   const me = karts[YOU];
   const order = standings(karts);
@@ -424,7 +450,7 @@ function updateHud() {
   $('lap').textContent = String(lapOf(me, track));
   const raceTime = Math.max(0, (me.finished ?? time) - raceStart);
   $('time').textContent = clock(raceTime);
-  $('best').textContent = 'BEST LAP ' + (lapTimes.length ? clock(Math.min(...lapTimes)) : '—');
+  $('best').textContent = (lapTimes.length ? clock(Math.min(...lapTimes)) : '—');
   const viewing = watched !== YOU;
   $('spectate').hidden = !canWatch();
   $('watch-self').hidden = !viewing;
@@ -450,10 +476,10 @@ function updateHud() {
   }
   turbo.classList.toggle('active', active);
   $('charge').style.transform = 'scaleX(' + (active && !stored ? me.boost / KART.turboTime : stored) + ')';
-  $('turbo-label').textContent = available ? 'BOOST' : active && !stored ? 'BOOST' : 'DRIFT ' + Math.floor(stored * 100) + '%';
+  $('turbo-label').textContent = available ? 'DRIFT 100% · NITRO BOOST READY!' : active ? 'NITRO BOOST · ' + me.boost.toFixed(1) + 's' : 'DRIFT ' + Math.floor(stored * 100) + '%';
   $('boost-key').textContent = active ? me.boost.toFixed(1) + 's' : touched ? 'TAP' : available ? 'PRESS E' : 'E';
   $('speed').textContent = String(kmh);
-  ($('speed-arc') as unknown as SVGCircleElement).style.strokeDashoffset = String(197.9 * (1 - Math.min(1, kmh / 120)));
+  needle.setAttribute('transform', 'rotate(' + angleAt(Math.min(1, kmh / 180)) + ')');
   // Running order.
   if (!orderRows.length) {
     for (let i = 0; i < karts.length; i++) {
@@ -465,13 +491,14 @@ function updateHud() {
   }
   order.forEach((i, place) => {
     const li = orderRows[place];
+    li.hidden = !canWatch() && place >= 5;
     li.className = i === YOU ? 'me' : watched === i ? 'watching' : '';
     const selectable = canWatch() && (i === YOU || karts[i].finished === null);
     li.classList.toggle('selectable', selectable);
     li.onclick = selectable ? () => watch(i) : null;
     li.querySelector('b')!.textContent = String(place + 1);
     (li.querySelector('i') as HTMLElement).style.background = hex(DRIVERS[i].colour);
-    li.querySelector('span')!.textContent = DRIVERS[i].name;
+    li.querySelector('span')!.textContent = i === YOU ? playerLabel : DRIVERS[i].name;
   });
   // Wrong way: facing more than ~110° away from the track direction while moving.
   const p = track.samples[me.index];
@@ -699,16 +726,17 @@ function placeCamera(dt: number, snap = false) {
   const covered = winter ? snowUnderpasses.some(s=>Math.abs(me.s-s)<37) : tunnels.some(([start,end])=>me.s>start-32 && me.s<end+24)
     || underpasses.some(s=>Math.abs(me.s-s)<37);
   const [back, height] = cameraMode && !covered ? [13, 9] : circuit ? [4.9, 2.65] : [5.6, 2.5];
-  // Follow the kart's height (smoothed below), but not lower than the road behind it, so climbs stay in view.
-  // Smooth offsets in kart space so variable frame lengths cannot change the chase distance.
-  const want = new THREE.Vector3(-fx * back, Math.max(me.y, me.air ? 0 : heightAt(track, me.s - back)) + height, -fz * back);
-  const look = new THREE.Vector3(fx * 6, me.y + (circuit ? 0.82 : 1), fz * 6);
+  // Keep camera and target in the same vertical frame as the rendered kart.
+  // Damp only the extra clearance on descents, so the chassis never outruns the camera.
+  const clearance = me.air ? 0 : Math.max(0, heightAt(track, me.s - back) - me.y);
+  const want = new THREE.Vector3(-fx * back, height + clearance, -fz * back);
+  const look = new THREE.Vector3(fx * 6, circuit ? 0.82 : 1, fz * 6);
   const k = snap ? 1 : 1 - Math.exp(-dt * 6);
   camPos.lerp(want, k);
   camLook.lerp(look, k);
-  if (covered) camPos.y = Math.min(camPos.y, me.y + 4.7);
-  camera.position.set(me.x + camPos.x, camPos.y, me.z + camPos.z);
-  camera.lookAt(me.x + camLook.x, camLook.y, me.z + camLook.z);
+  if (covered) camPos.y = Math.min(camPos.y, 4.7);
+  camera.position.set(me.x + camPos.x, me.y + camPos.y, me.z + camPos.z);
+  camera.lookAt(me.x + camLook.x, me.y + camLook.y, me.z + camLook.z);
   if (me.impact && !effects.reduced.matches) {
     const age = KART.wallPause - me.impact;
     const kick = me.force * (me.impact / KART.wallPause) ** 2;
@@ -723,12 +751,13 @@ function placeCamera(dt: number, snap = false) {
   // Wider with speed, and a kick on a boost pad.
   const fov = (camera.aspect < 1 ? 78 : 62) + Math.max(0, me.speed) * 0.25 + (me.boost > 0 ? 10 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) {
-    camera.fov = snap ? fov : THREE.MathUtils.damp(camera.fov, fov, 10, dt);
+    camera.fov = snap ? fov : THREE.MathUtils.damp(camera.fov, fov, me.boost > 0 && !effects.reduced.matches ? 18 : 10, dt);
     camera.updateProjectionMatrix();
   }
 }
 
 const effects = drivingEffects(scene, models);
+const trails = nitroTrails(scene);
 
 // ---- online: the server's race, with your kart predicted ahead of it ----
 /** What the other people are driving with (bots: null), the karts of people who are not here, and the eased corrections. */
@@ -739,7 +768,7 @@ function applyState(state: RaceState) {
   if (phase === 'done') return;
   // Back after a reconnect: take the status cover away.
   loading.hidden = true;
-  const before = karts.map(k => [k.x, k.y, k.z, k.heading]);
+  const before = karts.map(k => [k.x, k.y, k.z, k.heading, k.s]);
   state.karts.forEach((values, i) => unpackKart(values, karts[i]));
   // Taps (boost, back on track) happen once on the server; never replay someone else's.
   others = state.inputs.map(p => { const input = p && unpackInput(p); return input && { ...input, boost: false, reset: false }; });
@@ -759,7 +788,14 @@ function applyState(state: RaceState) {
     const dx = x - k.x, dy = y - k.y, dz = z - k.z;
     if (dx * dx + dz * dz > 36) Object.assign(o, { x: 0, y: 0, z: 0, h: 0 });
     else { o.x += dx; o.y += dy; o.z += dz; o.h += Math.atan2(Math.sin(h - k.heading), Math.cos(h - k.heading)); }
-    Object.assign(previous[i], k);
+    // Preserve the last physics step across server packets arriving between render frames.
+    const a = previous[i];
+    if (Math.hypot(dx, dz) > 6) Object.assign(a, k);
+    else {
+      a.x -= dx; a.y -= dy; a.z -= dz;
+      a.heading += k.heading - h;
+      a.s += k.s - before[i][4];
+    }
   });
   phase = time >= raceStart ? 'racing' : 'countdown';
 }
@@ -867,7 +903,7 @@ renderer.setAnimationLoop(now => {
     const pitch = k.air
       ? -Math.atan2(k.vy, Math.max(4, Math.abs(k.speed))) * 0.7
       : k.y > 0.02 || heightAt(track, k.s + 1) > 0.02 ? -Math.atan((heightAt(track, k.s + 1) - heightAt(track, k.s - 1)) / 2 * facing) : 0;
-    model.group.rotation.x += (pitch - model.group.rotation.x) * Math.min(1, frame * 12);
+    model.group.rotation.x += (pitch - model.group.rotation.x) * (1 - Math.exp(-frame * 12));
     model.animate(frame, k.steer, k.speed, k.drift);
   });
   if (!overview) effects.update(visual, frame, phase === 'racing' && karts[YOU].finished === null && myInput().throttle < 0);
@@ -876,6 +912,7 @@ renderer.setAnimationLoop(now => {
   updateWorld(time,visual[watched]);
   updateFeatures?.(time,visual[watched]);
   if (watched !== YOU && karts[watched].finished !== null && canWatch()) cycleCamera(1);
+  trails(models[watched].group, visual[watched], frame, !overview && phase === 'racing' && visual[watched].finished === null, effects.reduced.matches);
   placeCamera(frame);
   updateHud();
   renderer.render(scene, camera);

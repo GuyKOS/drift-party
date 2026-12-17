@@ -118,6 +118,7 @@ export function rollingWheels(frame: THREE.Group, vehicle: number, body?: THREE.
       mesh.rotation.order = 'YXZ';
       mesh.position.set(x, radius, z);
       mesh.scale.set(width, radius, radius);
+      mesh.userData.rim = { radius: 1, offset: Math.sign(x) * .5 };
       mesh.castShadow = true;
       frame.add(mesh);
       wheels.push(mesh);

@@ -416,3 +416,15 @@ test('Grand Prix ranks by total time over both courses, finishers of both first,
   // 0 and 1 both at 220: the final race's order (1 ahead) decides.
   assert.deepEqual(cupTable(first,last).map(r=>r.id),[1,0,2]);
 });
+
+test('Both circuits keep bridge grades gentle and continuous in both directions', () => {
+  for (const track of [CIRCUIT, SNOW]) {
+    for (const p of track.samples) {
+      if (!p.rail) continue;
+      for (let s = p.s; s < p.s + 1; s += 0.25) {
+        const grade = (heightAt(track, s + 0.25) - heightAt(track, s - 0.25)) / 0.5;
+        assert.ok(Math.abs(grade) < 0.32, track.name + ' slope at ' + s);
+      }
+    }
+  }
+});

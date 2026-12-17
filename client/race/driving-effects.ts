@@ -30,14 +30,15 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
   const trails = models.map(({ group }) => {
     const jets = new THREE.Group();
     const glow = new THREE.SpriteMaterial({
-      map, color: 0xff7914, blending: THREE.AdditiveBlending, transparent: true,
+      map, color: 0x36caff, blending: THREE.AdditiveBlending, transparent: true,
       depthWrite: false, toneMapped: false,
     });
+    const jetScale = group.userData.jetScale ?? 1;
     const fire = new THREE.ShaderMaterial({
       blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-      uniforms: { time: { value: 0 }, intensity: { value: 0 } },
+      uniforms: { time: { value: 0 }, intensity: { value: 0 }, jetScale: { value: jetScale } },
       vertexShader: `
-        uniform float intensity;
+        uniform float intensity, jetScale;
         uniform float time;
         attribute float phase;
         varying float nozzle;
@@ -55,7 +56,7 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
           float wave = 0.025 * sin(8.5 * y - 17.0 * time + phase)
                      + 0.014 * sin(16.0 * y - 26.0 * time + phase * 1.7);
           float bend = y * y * wave * intensity;
-          tip.xy += across * (position.x * 0.82 + bend);
+          tip.xy += across * (position.x * 0.82 * jetScale + bend);
           tip.y += y * y * 0.014 * sin(10.0 * y - 19.0 * time + phase) * intensity;
           gl_Position = projectionMatrix * tip;
         }
@@ -68,7 +69,7 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
         void main() {
           float y = vUv.y;
           float x = (vUv.x - 0.5) * 2.;
-          // Broad white-hot column with a moving amber fringe.
+          // Broad white-hot column with a blue-violet fringe.
           float flow = 22.0 * y - 25.0 * time + nozzle;
           float noise = sin(flow + x * 3.) + 0.48 * sin(flow * 1.69 - x * 7.);
           float width = 0.29 + 0.07 * smoothstep(0., 0.35, y)
@@ -76,10 +77,10 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
           float r = abs(x + y * 0.016 * noise) / width;
           float endFade = 1. - smoothstep(0.54, 1., y + noise * 0.045);
           float core = 1. - smoothstep(0.46, 0.86, r);
-          float gold = 1. - smoothstep(0.71, 1.13, r);
+          float blue = 1. - smoothstep(0.71, 1.13, r);
           float aura = exp(-1.25 * r * r);
-          vec3 color = vec3(1.0, 0.25, 0.015) * aura * 1.38
-                     + vec3(1.0, 0.62, 0.09) * gold
+          vec3 color = vec3(.24, .035, 1.) * aura * 1.22
+                     + vec3(.02, .74, 1.) * blue
                      + vec3(0.9, 0.94, 0.93) * core;
           gl_FragColor = vec4(color, intensity * endFade * smoothstep(0., 0.075, y));
         }
@@ -88,7 +89,7 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
     const flames = new THREE.Group();
     jets.add(flames);
     const core = glow.clone();
-    core.color.setHex(0xfff6bd);
+    core.color.setHex(0xdfffff);
     const [side, height, back] = group.userData.exhaust;
     const angle = group.userData.pipeAngle ?? 0;
     for (const x of side ? [-side, side] : [0]) {
@@ -100,7 +101,7 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
       flames.add(plume);
       for (const material of [glow, core]) {
         const jet = new THREE.Sprite(material);
-        jet.scale.setScalar(material === glow ? 0.57 : 0.26);
+        jet.scale.setScalar((material === glow ? 0.57 : 0.26) * jetScale);
         jet.renderOrder = 2;
         jet.position.set(x, height + Math.sin(angle) * 0.045, back - 0.045);
         jets.add(jet);
@@ -109,7 +110,7 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
     jets.visible = false;
     (group.getObjectByName('exhaust-chassis') ?? group).add(jets);
     const [width, rear] = group.userData.rear;
-    return { sides: width ? [-width, width] : [0], rear, jets, glow, core, fire, flames, boostAge: 0, last: new THREE.Vector3(), heading: 0, active: false, sliding: false, carry: 0, airborne: false, fall: 0, landing: 0, previousSpeed: 0 };
+    return { jetScale, sides: width ? [-width, width] : [0], rear, jets, glow, core, fire, flames, boostAge: 0, last: new THREE.Vector3(), heading: 0, active: false, sliding: false, carry: 0, airborne: false, fall: 0, landing: 0, previousSpeed: 0 };
   });
 
   // Tileable noise for the rolling edges of tyre smoke, separate from jet glow.
@@ -330,12 +331,13 @@ export function drivingEffects(scene: THREE.Scene, models: KartModel[]) {
       t.fire.uniforms.intensity.value = t.glow.opacity;
       t.boostAge = boost ? t.boostAge + dt : 0;
       // A short ignition surge gives way to a sustained jet as speed builds.
-      const surge = boost ? 0.42 * Math.exp(-7 * Math.max(0, t.boostAge - 0.09)) : 0;
+      const surge = boost ? 0.72 * Math.exp(-7 * Math.max(0, t.boostAge - 0.09)) : 0;
       const length = 1.41 + Math.min(0.24, Math.abs(k.speed) * 0.006) + surge;
       for (const jet of t.flames.children) {
         const phase = clock * 18 + i + (jet.position.x > 0 ? 2.3 : 0);
-        jet.scale.z = reduced.matches ? 0.85
+        const jetLength = reduced.matches ? 1.35 + surge * .6
           : length + 0.09 * Math.sin(phase) + 0.045 * Math.sin(phase * 1.61);
+        jet.scale.z = jetLength * (1 + .35 * (t.jetScale - 1));
       }
       t.jets.visible = t.glow.opacity > 0.02;
       const speed = Math.abs(k.speed);

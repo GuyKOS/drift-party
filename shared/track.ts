@@ -280,7 +280,7 @@ export const underpasses = [55,1097,1260,1054];
 raise(CIRCUIT, [
   {from:225,up:69,flat:54,down:69,height:11,rail:true},
   {from:541,up:68,flat:103,down:68,height:11,rail:true},
-  {from:1276,up:36,flat:54,down:65,height:10,rail:true},
+  {from:1273,up:51,flat:42,down:65,height:10,rail:true},
 ]);
 CIRCUIT.jumps = [68,465,992,1597].map((from,i)=>({from,up:12,height:[1.65,1.95,2.15,1.55][i]}));
 raise(CIRCUIT,CIRCUIT.jumps.map(r=>({...r,flat:0,down:0,eased:false})));

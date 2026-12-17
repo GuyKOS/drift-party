@@ -33,13 +33,13 @@
   </section>
 </main>
 <div id="hud" hidden>
-  <div id="place-box" class="panel"><small>POSITION</small><b><span id="place">1</span><i id="field"> / 8</i></b><small>LAP</small><b><span id="lap">1</span><i> / 3</i></b></div>
-  <canvas id="minimap" width="220" height="150" aria-hidden="true"></canvas>
-  <div id="timer" class="panel"><small>RACE TIME</small><b id="time">0:00.000</b><small id="best">BEST LAP —</small></div>
+  <div id="place-box" class="panel"><small>POSITION</small><b><span id="place">1</span><i id="field">/8</i></b><small>LAP</small><b><span id="lap">1</span><i>/3</i></b></div>
+  <canvas id="minimap" width="220" height="180" aria-hidden="true"></canvas>
+  <div id="timer" class="panel"><small>RACE TIME</small><b id="time">0:00.000</b><small>BEST LAP</small><b id="best">&mdash;</b></div>
   <ol id="order" class="panel" aria-label="Running order"></ol>
-  <div id="speedo" aria-label="Speed"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"/><circle id="speed-arc" class="arc" cx="50" cy="50" r="42"/></svg><b id="speed">0</b><small>KM/H</small></div>
+  <div id="speedo" aria-label="Speed"><svg id="dial" viewBox="-50 -50 100 100" aria-hidden="true"></svg><b id="speed">0</b><small>KM/H</small></div>
   <div id="boost-ready" role="status" hidden>BOOST READY</div>
-  <button id="turbo" disabled><span id="turbo-label">DRIFT 0%</span><span class="meter"><span id="charge"></span></span><b id="boost-key">E</b></button>
+  <button id="turbo" aria-keyshortcuts="E" title="Boost (E)" disabled><span id="turbo-label">DRIFT 0%</span><span class="meter"><span id="charge"></span></span><b id="boost-key">E</b></button>
   <div id="finish-place" role="status" hidden><small>FINISH</small><strong id="finish-number"></strong><span id="finish-clock"></span></div>
   <div id="finish-status" hidden><b id="status-place"></b><span id="status-info"></span></div>
   <div id="watch-name" role="status" hidden></div>
@@ -56,7 +56,7 @@
     <button id="t-brake">BRAKE</button>
     <button id="t-drift">DRIFT</button>
   </div>
-  <button id="pause" class="panel" aria-label="Pause race">&#8545; &nbsp; Pause</button>
+  <button id="pause" class="panel" aria-label="Pause race">Pause <span aria-hidden="true"></span></button>
   <dialog id="menu" aria-labelledby="menu-title">
     <h1 id="menu-title">Race paused</h1>
     <div id="courses"></div>
