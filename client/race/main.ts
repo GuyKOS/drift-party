@@ -11,7 +11,7 @@ import { advance, COUNTDOWN as START_AT, LANES, unpackInput, unpackKart } from '
 import { heightAt, SNOW, snowUnderpasses, CIRCUIT, tunnels, underpasses } from '../../shared/track';
 import { connectRace, onlineSession, type Net, type RaceState } from './net';
 import { createEndFlow, wirePlatformResult } from '../end-flow';
-import { garage, makeRacer } from './garage';
+import { garage, makeRacer, drivers } from './garage';
 import { loadKart, type KartModel } from './kart-model';
 import { raceFeatures } from './race-features';
 import { nitroTrails } from './nitro-trails';
@@ -66,7 +66,7 @@ if (online) {
 function savedLook() {
   try {
     const saved = JSON.parse(localStorage.getItem('kart.garage') || 'null');
-    return { vehicle: Number(saved?.vehicle) || 0, driver: Number(saved?.driver) || 0 };
+    return { vehicle: Number(saved?.vehicle) || 0, driver: drivers[saved?.driver] ? Number(saved.driver) : 0 };
   } catch { return { vehicle: 0, driver: 0 }; }
 }
 const course = courses.find(c=>c.id===(net ? net.course : params.get('track'))) ?? courses[0];
@@ -149,7 +149,7 @@ let karts: Kart[] = [];
 const models: KartModel[] = DRIVERS.map((d, i) => {
   const model = net
     ? makeRacer(d.vehicle ?? 0, d.driver ?? 0, i === YOU ? undefined : d.colour)
-    : i === YOU ? makeRacer(selection.vehicle, selection.driver) : makeRacer(0, (selection.driver + i) % 4, d.colour);
+    : i === YOU ? makeRacer(selection.vehicle, selection.driver) : makeRacer(0, (selection.driver + i) % drivers.length, d.colour);
   // Yaw first, then pitch with the slope of the road.
   model.group.rotation.order = 'YXZ';
   scene.add(model.group);
@@ -432,7 +432,7 @@ dial.innerHTML = `<path d="M -35.24 29.57 A46 46 0 1 1 35.24 29.57" pathLength="
   <path d="M -35.24 29.57 A46 46 0 1 1 35.24 29.57" pathLength="100" stroke="#86ffcf" stroke-dasharray="62 100" class="rim"/>
   ${ticks.join('')}<path id="needle" d="M-1.4 -21 L0 -46 L1.4 -21Z" fill="#ff7c54"/>`;
 const needle = $('needle');
-const playerLabel = 'You (' + ['Raccoon', 'Bella', 'Hoodie', 'Sunny'][DRIVERS[YOU].driver ?? selection.driver] + ')';
+const playerLabel = 'You (' + (drivers[DRIVERS[YOU].driver ?? selection.driver] ?? drivers[0]) + ')';
 
 function updateHud() {
   const me = karts[YOU];

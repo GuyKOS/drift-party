@@ -95,7 +95,8 @@
 #venue a:hover { background:#266467; color:white; }
 @media(max-width:720px){ #venue {font-size:10px;letter-spacing:.04em;margin:0 4%} #venue a{font-size:11px;margin-left:7px;padding:6px 8px} #venue::before{display:none} }
 
-#rides { grid-template-columns: repeat(4,minmax(0,1fr)); }
+#rides { grid-template-columns: repeat(5,minmax(0,1fr)); }
+#garage #rides button { white-space: normal; line-height: 1.1; overflow-wrap: anywhere; }
 
 /* ---- garage polish: course picture, grid header, seat pills, lobby status, two-line buttons ---- */
 #venue { position: relative; z-index: 1; }

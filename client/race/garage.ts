@@ -1,3 +1,4 @@
+import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -8,9 +9,9 @@ import { controls, rigDriver, skinArms, fitCuffs } from './driver-rig';
 import { rollingWheels } from './rolling-wheels';
 
 // IDs 2 and 3 are retired; a saved selection of either falls back to 0.
-const vehicles: Record<number,string> = {0:'Crimson', 1:'Flame Rider', 4:'1913', 5:'Dragon Warlord'};
+const vehicles: Record<number,string> = {0:'Crimson', 1:'Flame Rider', 4:'1913', 5:'Dragon Warlord', 6:'Viper GT'};
 const vehicleIds = Object.keys(vehicles).map(Number);
-const drivers = ['Raccoon', 'Bella', 'Hoodie', 'Sunny'];
+export const drivers = ['Raccoon', 'Bella', 'Hoodie', 'Sunny'];
 const files = [
   new URL('../assets/garage/flame.glb', import.meta.url), null,
   null,
@@ -94,6 +95,33 @@ async function loadDragon() {
   dragon = new THREE.Group();
   dragon.add(scene);
 }
+// The Viper's meshes share a skeleton. Clone the bones together with their skin bindings.
+// Match the kart footprint while keeping the wheel cross-section circular in Y/Z.
+const VIPER_SIZE = .95;
+const VIPER_SCALE = .73 * VIPER_SIZE;
+const VIPER_WIDTH_SCALE = .86 * VIPER_SIZE;
+const viperSeat = [0, .26 * VIPER_SIZE - .36, .103 * VIPER_SIZE - .16] as const;
+let viper: THREE.Group;
+async function loadViper() {
+  const { scene } = await loader.loadAsync(new URL('../assets/garage/viper-gt.glb', import.meta.url).href);
+  const wheel = scene.getObjectByName('SteeringWheel')!;
+  wheel.name = 'Steering_Wheel';
+  const [hubY, hubZ, tilt] = controls[4];
+  wheel.position.set(0, (hubY + viperSeat[1] - LIFT_1913) / VIPER_SCALE - wheel.parent!.position.y,
+    (hubZ + viperSeat[2]) / VIPER_SCALE);
+  wheel.rotation.x = tilt;
+  wheel.scale.set(1 / VIPER_WIDTH_SCALE, 1 / VIPER_SCALE, 1 / VIPER_SCALE);
+  scene.traverse(node => {
+    if ((node as THREE.SkinnedMesh).isSkinnedMesh) {
+      node.castShadow = true;
+      node.frustumCulled = false;
+    }
+  });
+  viper = new THREE.Group();
+  viper.scale.set(VIPER_WIDTH_SCALE, VIPER_SCALE, VIPER_SCALE);
+  viper.position.y = LIFT_1913;
+  viper.add(scene);
+}
 /** Replace the meshes directly under `parent` by one mesh per material, in `parent`'s own space. */
 function mergeParts(parent: THREE.Object3D) {
   const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -113,16 +141,18 @@ function mergeParts(parent: THREE.Object3D) {
   for (const [material, parts] of byMaterial) parent.add(new THREE.Mesh(mergeGeometries(parts), material));
 }
 /** The 1913 kart's wheels, steering and steering wheel, turned each frame. */
-function driveRig(body: THREE.Object3D, isDragon: boolean) {
+function driveRig(body: THREE.Object3D, vehicle: number) {
+  const isDragon = vehicle === 5, isViper = vehicle === 6;
+  const scale = isViper ? VIPER_SCALE : isDragon ? DRAGON_SCALE : SCALE_1913;
   const get = (name: string) => body.getObjectByName(name)!;
   const wheels = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'].map(name => {
     const node = get(name);
     const front = name.startsWith('Wheel_F');
-    const radius = front ? .29 : isDragon ? .34 : .33;
-    const halfWidth = isDragon ? (front ? .135 : .165) : (front ? .14 : .166);
+    const radius = isViper ? .31 : front ? .29 : isDragon ? .34 : .33;
+    const halfWidth = isViper ? .162 : isDragon ? (front ? .135 : .165) : (front ? .14 : .166);
     const side = (name.endsWith('L') ? 1 : -1) * (isDragon ? -1 : 1);
     node.userData.rim = { radius, offset: side * halfWidth };
-    return { node, base: node.quaternion.clone(), radius: radius * (isDragon ? DRAGON_SCALE : SCALE_1913), angle: 0 };
+    return { node, base: node.quaternion.clone(), radius: radius * scale, angle: 0 };
   });
   const steers = ['Steer_FL', 'Steer_FR'].map(name => { const node = get(name); return { node, base: node.quaternion.clone() }; });
   const wheel = get('Steering_Wheel');
@@ -312,7 +342,7 @@ const poses = new Map<number, THREE.Mesh>();
 // These static figures have no skeleton. Bend the legs at hip/knee height
 // and bring the hands forward, keeping the face and backpack rigid.
 function seated(driver: number, vehicle: number) {
-  const key = vehicle * 4 + driver;
+  const key = vehicle * drivers.length + driver;
   if (poses.has(key)) return poses.get(key)!.clone();
   const rider = assets[driver + 3].clone();
   const g = rider.geometry = rider.geometry.clone();
@@ -472,11 +502,12 @@ function seated(driver: number, vehicle: number) {
 
 export function makeRacer(vehicle: number, driver: number, colour?: number): KartModel {
   if (!vehicles[vehicle]) vehicle = 0;
+  if (!drivers[driver]) driver = 0;
   const frame = new THREE.Group();
   // The 1913 kart moves its own wheels and steering wheel; it leans with the frame like the others.
-  const own = vehicle === 5 ? dragon.clone(true) : vehicle === 4 ? kart1913!.clone(true) : undefined;
+  const own = vehicle === 6 ? cloneRig(viper) : vehicle === 5 ? dragon.clone(true) : vehicle === 4 ? kart1913!.clone(true) : undefined;
   if (own) frame.add(own);
-  const model = vehicle === 0 ? buildKart(colour) : { group: new THREE.Group(), animate: own ? driveRig(own, vehicle === 5) : () => {} };
+  const model = vehicle === 0 ? buildKart(colour) : { group: new THREE.Group(), animate: own ? driveRig(own, vehicle) : () => {} };
   if (vehicle === 2) frame.scale.setScalar(0.79);
   const body = vehicle && !own ? assets[vehicle - 1].clone() : undefined;
   const roll = own ? undefined : rollingWheels(frame, vehicle, body);
@@ -490,18 +521,19 @@ export function makeRacer(vehicle: number, driver: number, colour?: number): Kar
     control.updateMorphTargets();
   }
   let steering = 0;
-  if (own) rider.position.set(...(vehicle === 5 ? dragonSeat : RIDER_1913));
+  if (own) rider.position.fromArray(vehicle === 6 ? viperSeat : vehicle === 5 ? dragonSeat : RIDER_1913);
   frame.add(rider);
   let bodyLean = 0, tuck = 0, lastSpeed: number | undefined;
   model.group.add(frame);
-  model.group.userData.exhaust = [[0.37, 0.41, -1.22], flameOutlet, [0, 0.19, -0.79], crashOutlet, outlet1913, dragonOutlet][vehicle];
+  model.group.userData.exhaust = [[0.37, 0.41, -1.22], flameOutlet, [0, 0.19, -0.79], crashOutlet, outlet1913, dragonOutlet, [.352 * VIPER_WIDTH_SCALE, LIFT_1913 + .166 * VIPER_SCALE, -1.568 * VIPER_SCALE]][vehicle];
   if (vehicle === 1 || own) frame.name = 'exhaust-chassis';
   if (vehicle === 1 || own) model.group.userData.pipeAngle = vehicle === 5 ? 0 : pipeAngle;
+  if (vehicle === 6) model.group.userData.lampZ = 1.64 * VIPER_SCALE;
   if (vehicle === 5) {
     model.group.userData.jetScale = 1.85;
     model.group.userData.lampZ = 1.42 * DRAGON_SCALE;
   }
-  model.group.userData.rear = [[0.61, 0.59], [0.524, 0.50], [0, 0.555], [0.678, 0.688], [0.65, 0.61], [.82 * DRAGON_SCALE, .76 * DRAGON_SCALE]][vehicle];
+  model.group.userData.rear = [[0.61, 0.59], [0.524, 0.50], [0, 0.555], [0.678, 0.688], [0.65, 0.61], [.82 * DRAGON_SCALE, .76 * DRAGON_SCALE], [.695 * VIPER_WIDTH_SCALE, .91 * VIPER_SCALE]][vehicle];
   const move = model.animate;
   model.animate = (dt: number, steer: number, speed: number, drift = 0) => {
     steering = THREE.MathUtils.damp(steering, THREE.MathUtils.clamp(steer,-1,1), 17, dt);
@@ -563,7 +595,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     if (Number.isInteger(saved?.vehicle) && vehicles[saved.vehicle]) vehicle = saved.vehicle;
     if (Number.isInteger(saved?.driver) && drivers[saved.driver]) driver = saved.driver;
   } catch { /* Storage may be unavailable in an embedded frame. */ }
-  await Promise.all([...files.map(load), load1913(), loadDragon()]);
+  await Promise.all([...files.map(load), load1913(), loadDragon(), loadViper()]);
   if (skip) return { vehicle, driver };
   const canvas = renderer.domElement;
   const stage = el('stage');
@@ -614,7 +646,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     button.append(image, name);
     return button;
   }
-  const rides = vehicleIds.map(i => tile(i === 5 ? dragon : i === 4 ? kart1913! : i ? assets[i - 1] : crimson.group, false, vehicles[i]));
+  const rides = vehicleIds.map(i => tile(i === 6 ? viper : i === 5 ? dragon : i === 4 ? kart1913! : i ? assets[i - 1] : crimson.group, false, vehicles[i]));
   const faces = drivers.map((name, i) => tile(assets[3 + i], true, name));
   el('rides').replaceChildren(...rides);
   el('faces').replaceChildren(...faces);
@@ -649,7 +681,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     rides.forEach((b, i) => b.setAttribute('aria-pressed', String(vehicleIds[i] === vehicle)));
     faces.forEach((b, i) => b.setAttribute('aria-pressed', String(i === driver)));
     el('ride-name').textContent = vehicles[vehicle] + ' / ' + drivers[driver];
-    const id = vehicle * 4 + driver;
+    const id = vehicle * drivers.length + driver;
     if (!options.has(id)) options.set(id, makeRacer(vehicle, driver).group);
     pivot.clear().add(shadow, options.get(id)!);
     draw();

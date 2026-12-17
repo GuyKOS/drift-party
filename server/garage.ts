@@ -70,8 +70,7 @@ export function attachGarage(server: Server) {
       let data;
       try { data = JSON.parse(raw.toString()); } catch { return; }
       if (!data || !Number.isInteger(data.vehicle) || !Number.isInteger(data.driver) || data.driver < 0 || data.driver > 3) return;
-      if (![0, 1, 4, 5].includes(data.vehicle)) data.vehicle = 0;
-      if (data.driver > 3) data.driver = 0;
+      if (![0, 1, 4, 5, 6].includes(data.vehicle)) data.vehicle = 0;
       const changed = data.vehicle !== self.vehicle || data.driver !== self.driver;
       const ready = !changed && data.ready === true;
       if (!changed && ready === self.ready) return;
