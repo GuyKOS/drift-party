@@ -430,7 +430,7 @@ test('Both circuits keep bridge grades gentle and continuous in both directions'
 });
 
 for (const track of [CIRCUIT, SNOW]) {
-  test(track.name + ': grazing either rail keeps forward motion on the road and bridge', () => {
+  test(track.name + ': shallow impacts stop the kart on either rail, including bridges and drifts', () => {
     const bridge = track.samples.findIndex(p => p.rail && p.y > 5);
     for (const index of [0, bridge]) for (const side of [-1, 1]) for (const drifting of [false, true]) {
       const p = track.samples[index], lateral = side * (track.barrier - .01);
@@ -440,11 +440,27 @@ for (const track of [CIRCUIT, SNOW]) {
       Object.assign(k, { index, x, z, y: p.y, lateral, s: p.s, speed: 39, boost: .6,
         heading: Math.atan2(p.tx, p.tz) - side * .18 - slip, slip, drift: drifting ? side : 0 });
       stepKart(k, { throttle: 1, steer: 0, drift: drifting }, 1 / 60, track, 0);
-      assert.equal(k.impact, 0);
-      assert.ok(k.speed > 35 && k.boost > 0);
+      assert.equal(k.impact, KART.wallPause);
+      assert.equal(k.speed, 0);
+      assert.equal(k.boost, 0);
+      assert.equal(k.drift, 0);
       assert.ok(Math.abs(k.lateral) <= track.barrier + .01);
-      assert.ok((k.x - x) * p.tx + (k.z - z) * p.tz > .55);
-      if (drifting) assert.equal(k.drift, side);
+      const stopped = [k.x, k.z];
+      stepKart(k, { throttle: 1, steer: side, drift: true }, 1 / 60, track, 1 / 60);
+      assert.deepEqual([k.x, k.z], stopped);
+    }
+  });
+
+  test(track.name + ': driving close to a rail without touching it does not stop the kart', () => {
+    const p = track.samples[0];
+    for (const side of [-1, 1]) {
+      const k = gridKart(track, 0);
+      const lateral = side * (track.barrier - .1);
+      Object.assign(k, { index: 0, x: p.x - p.tz * lateral, z: p.z + p.tx * lateral,
+        y: p.y, lateral, s: p.s, speed: 30, heading: Math.atan2(p.tx, p.tz) });
+      stepKart(k, { throttle: 1, steer: 0 }, 1 / 60, track, 0);
+      assert.equal(k.impact, 0);
+      assert.ok(k.speed >= 30);
     }
   });
 }

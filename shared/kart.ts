@@ -188,22 +188,11 @@ export function stepKart(k: Kart, input: Input, dt: number, track: Track, time: 
   if (Math.abs(where.lateral) > limit) {
     const p = track.samples[where.index];
     const side = Math.sign(where.lateral);
-    const outward = side * (fz * p.tx - fx * p.tz) * Math.sign(k.speed);
-    // A glancing contact slides along the rail. Only a steep hit triggers the crash pause.
-    const scrape = track.slotRoad && !k.impact && outward < Math.sin(Math.PI / 12);
-    const over = where.lateral - side * (limit - (scrape ? .01 : .18));
+    // All impacts stop the kart. Leave only a small clearance on continuous rails.
+    const over = where.lateral - side * (limit - (track.slotRoad ? .01 : .18));
     k.x -= -p.tz * over;
     k.z -= p.tx * over;
-    if (scrape) {
-      // Rail friction also applies when another kart pushes us against the wall.
-      k.speed *= Math.exp(-dt);
-      if (outward > 0) {
-        const angle = Math.min(Math.asin(outward), 3 * dt);
-        k.heading = wrap(k.heading + side * Math.sign(fx * p.tx + fz * p.tz) * angle);
-        k.speed *= Math.sqrt(1 - outward * outward);
-      }
-      k.recoil = 0;
-    } else stopAtWall(p.tx, p.tz, side);
+    stopAtWall(p.tx, p.tz, side);
     where = locate(track, k.x, k.z, where.index);
   }
   // The side of a ramp or a raised road is a wall: stop outside it.

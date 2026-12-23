@@ -400,7 +400,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1b33; col
 #standings { width:90%; min-height:0; overflow:auto; scrollbar-width:thin; padding:10px 14px;
   border-radius:12px; border:1px solid #89a6b9; background:linear-gradient(125deg,#243c52ed,#0b182aec);
   box-shadow:0 8px 22px #0009,inset 0 1px 10px #aadfff33; }
-#result-list { margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 9px; list-style:none; }
+#result-list { margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 9px; list-style:none; }
 #results li { display:grid; grid-template-columns:1.6em minmax(0,1fr) auto; align-items:center; text-align:left;
   padding:0 .58em; height:clamp(24px,4.6dvh,36px); font-variant-numeric:tabular-nums; }
 #results li { background:linear-gradient(110deg,#486278,#32495d 68%,#203347 68%); transform:skew(-9deg);
@@ -426,13 +426,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1b33; col
   #results { font-size:13px; }
   #standings { width:100%; padding:6px 8px; }
   #results #record,#cup-label { margin:4px 0; padding:3px 8px; }
-  #result-list { gap:3px 6px; }
+  #result-list { gap:6px; }
   #results button { padding:.4em .95em; }
 }
 @media(max-height:500px) {
   #results { width:min(78vw,520px); }
   #podium { width:min(92%,56dvh); font-size:min(5.8vw,5.6dvh); }
   #results li { height:19px; }
+  #result-list:has(li:nth-child(7)) { row-gap:4px; }
   #results:has(li:nth-child(7)) li:nth-child(n+6) { height:17px; }
 }
 @media(max-width:500px) {
