@@ -3,14 +3,17 @@ import type { CourseId, Driver, PackedInput, Phase } from './race';
 
 /** What a client may send. The server checks every field. */
 export type ClientMessage =
-  /** `look`: the vehicle and driver picked in the garage (only used before the race starts). */
-  | { t: 'join'; session?: string | null; token?: string | null; resume?: string | null; look?: { vehicle: number; driver: number } }
+  /** `look`: the saved garage preview. `players`: expected number of players when creating a local test room. */
+  | { t: 'join'; session?: string | null; token?: string | null; resume?: string | null; players?: number; look?: { vehicle: number; driver: number } }
   /** Inputs for consecutive steps; `seq` numbers the first, the rest follow it. */
   | { t: 'in'; seq: number; k: PackedInput[] }
-  /** In the garage before the race: your pick, ready or not, and (host only) start now. */
-  | { t: 'look'; vehicle: number; driver: number }
+  /** In the garage before the race: your pick, ready or not, and (test room host only) start now. */
+  | { t: 'look'; vehicle?: number; driver: number }
+  | { t: 'vote'; course: CourseId }
   | { t: 'ready'; ready: boolean }
-  | { t: 'force' };
+  | { t: 'force' }
+  /** The client has built the first course and can enter the grid countdown. */
+  | { t: 'loaded' };
 
 /** What the server sends. */
 export type ServerMessage =
@@ -25,6 +28,8 @@ export type ServerMessage =
    * then reloads into the next race (its seat comes back with the resume token) after `in` ms.
    */
   | { t: 'next'; course: CourseId; in: number }
+  /** Voting is closed. Load the chosen course before the first race starts. */
+  | { t: 'grid'; course: CourseId }
   /** Who drives each kart; sent on joining and whenever it changes before the start. */
   | { t: 'drivers'; drivers: Driver[] }
   /**
@@ -37,7 +42,7 @@ export type ServerMessage =
    * The garage, by seat: picked a kart themselves, ready, connected. `host` may start now. `startsIn`: ms left of the
    * countdown once everyone is ready (null: not running). `autoIn`: ms until the race starts by itself (only once the
    * whole roster is here). `cancelIn`: ms until the match is cancelled because someone has not come (null: not at
-   * risk). `forceable`: the host may start now (on the platform only when the whole roster is here).
+   * risk). `forceable`: whether enough players have joined and picked a vehicle in a test room (null on NAKA Lite).
    */
-  | { t: 'lobby'; chosen: boolean[]; ready: boolean[]; present: boolean[]; host: number; startsIn: number | null; autoIn: number | null; cancelIn: number | null; forceable: boolean }
+  | { t: 'lobby'; chosen: boolean[]; driverChosen: boolean[]; votes: (CourseId | null)[]; ready: boolean[]; present: boolean[]; host: number; startsIn: number | null; autoIn: number | null; cancelIn: number | null; forceable: boolean | null }
   | { t: 'error'; message: string };

@@ -2,6 +2,8 @@
 //  - practice (no ?session): you against the bots, entirely in the page, with the garage and the Grand Prix;
 //  - NAKA Lite (?session=...#token=...): the game server runs the race for everyone in the session (shared/race.ts);
 //    the page sends your input, predicts your kart with the same physics and shows what the server sends.
+import { pressKey, driftPressed } from './keyboard';
+import { correction, reconcile, easePose } from './correction';
 import { cupTable, type Round } from '../../shared/cup';
 import { harbor } from './harbor';
 import * as THREE from 'three';
@@ -11,6 +13,7 @@ import { advance, COUNTDOWN as START_AT, LANES, unpackInput, unpackKart } from '
 import { heightAt, SNOW, snowUnderpasses, CIRCUIT, tunnels, underpasses } from '../../shared/track';
 import { connectRace, onlineSession, type Net, type RaceState } from './net';
 import { createEndFlow, wirePlatformResult } from '../end-flow';
+import { VEHICLES, isDriver } from '../../shared/looks';
 import { garage, makeRacer, drivers } from './garage';
 import { loadKart, type KartModel } from './kart-model';
 import { raceFeatures } from './race-features';
@@ -27,7 +30,10 @@ const loading = document.getElementById('loading')!;
 // ---- sound: starts on the first tap or key (browsers need one), M or the speaker button mutes ----
 const audio = createAudio();
 const soundButton = document.getElementById('sound') as HTMLButtonElement;
-const showMute = () => { soundButton.classList.toggle('off', audio.muted); soundButton.innerHTML = audio.muted ? '&#128263;' : '&#128266;'; };
+const showMute = () => {
+  soundButton.classList.toggle('off', audio.muted);
+  soundButton.setAttribute('aria-pressed', String(!audio.muted));
+};
 showMute();
 soundButton.onclick = () => { audio.unlock(); audio.toggleMute(); showMute(); soundButton.blur(); };
 for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, () => audio.unlock(), { capture: true });
@@ -66,18 +72,13 @@ if (online) {
 function savedLook() {
   try {
     const saved = JSON.parse(localStorage.getItem('kart.garage') || 'null');
-    return { vehicle: Number(saved?.vehicle) || 0, driver: drivers[saved?.driver] ? Number(saved.driver) : 0 };
+    return { vehicle: VEHICLES.includes(saved?.vehicle) ? saved.vehicle : 0, driver: isDriver(saved?.driver) ? saved.driver : 0 };
   } catch { return { vehicle: 0, driver: 0 }; }
 }
-const course = courses.find(c=>c.id===(net ? net.course : params.get('track'))) ?? courses[0];
-const {track}=course;
-const winter=track===SNOW;
+const garageCourse = courses.find(c=>c.id===(net ? net.course : params.get('track'))) ?? courses[0];
 const localRace = !online && !params.has('overview') && !params.has('t');
 const previewCup = localRace && params.get('preview') === 'cup';
 let finishHold = 0;
-document.title = 'Drift Party | ' + course.name;
-const circuit = !!track.slotRoad;
-document.body.classList.toggle('circuit', circuit);
 type Seat = { name: string; colour: number; vehicle?: number; driver?: number; human?: boolean };
 const DRIVERS: Seat[] = [
   { name: 'You', colour: 0xe2433b },
@@ -89,10 +90,6 @@ const DRIVERS: Seat[] = [
   { name: 'Luna', colour: 0xd9dde6 },
   { name: 'Taro', colour: 0xf07a2f },
 ];
-if (circuit && !net) DRIVERS.push(
-  { name: 'Ash', colour: 0x5268f1 }, { name: 'Mint', colour: 0x32dbad },
-  { name: 'Sunny', colour: 0xffe23a }, { name: 'Rio', colour: 0xeb5273 },
-);
 const YOU = net ? net.seat : 0;
 let watched = YOU;
 const STEP = 1 / 60;
@@ -106,18 +103,33 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 await loadKart();
-// Online: the track loads while the party is in the garage, so the race can start the moment they are ready.
-const worldLoading = net ? course.build(track) : undefined;
 const raceStarting = net ? waitForStart(net) : undefined;
 // The second race of a match on the platform: no garage (the pick stays), straight to the grid.
 const laterLeg = !!net && net.leg > 0;
 // Back into a race that is already under way (a reload, or opened again from the lobby): no garage, the kart stays.
 const rejoined = !!net && net.started;
 if (laterLeg || rejoined) audio.music(null);
-const selection = await garage(renderer, course.name, course.id, previewCup || (!localRace && !net) || params.has('continue') || laterLeg || rejoined, laterLeg || rejoined ? undefined : net?.lobby);
-loading.textContent = 'Loading track...';
+const selection = await garage(renderer, garageCourse.name, garageCourse.id, previewCup || (!net && (!localRace || params.has('continue'))) || laterLeg || rejoined, laterLeg || rejoined ? undefined : net?.lobby);
+const course = courses.find(c => c.id === (net?.course ?? selection.track)) ?? garageCourse;
+const { track } = course;
+const winter = track === SNOW;
+const circuit = !!track.slotRoad;
+document.title = 'Drift Party | ' + course.name;
+document.body.classList.toggle('circuit', circuit);
+if (circuit && !net) DRIVERS.push(
+  { name: 'Ash', colour: 0x5268f1 }, { name: 'Mint', colour: 0x32dbad },
+  { name: 'Sunny', colour: 0xffe23a }, { name: 'Rio', colour: 0xeb5273 },
+);
+loading.textContent = 'Loading ' + course.name + '...';
 audio.music(null);
-const world = await (worldLoading ?? course.build(track));
+const world = await course.build(track);
+const { scene } = world;
+const updateWorld = winter ? await (await import('./snowbell')).snowbell(scene) : harbor(scene);
+const updateFeatures = winter ? null : await raceFeatures(scene, track);
+if (net && !laterLeg) {
+  loading.textContent = course.name + ' · Waiting for racers to load…';
+  net.courseLoaded();
+}
 if (laterLeg) {
   loading.hidden = false;
   loading.textContent = 'Race ' + (net!.leg + 1) + ' of ' + net!.legs + ' · ' + course.name + ' · waiting for the other racers…';
@@ -131,9 +143,6 @@ function waitForStart(net: Net) {
     net.listen(state => { if (state.phase !== 'waiting') resolve(state); }, () => {});
   });
 }
-const { scene } = world;
-const updateWorld = winter ? await (await import('./snowbell')).snowbell(scene) : harbor(scene);
-const updateFeatures = winter ? null : await raceFeatures(scene, track);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 900);
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -149,7 +158,7 @@ let karts: Kart[] = [];
 const models: KartModel[] = DRIVERS.map((d, i) => {
   const model = net
     ? makeRacer(d.vehicle ?? 0, d.driver ?? 0, i === YOU ? undefined : d.colour)
-    : i === YOU ? makeRacer(selection.vehicle, selection.driver) : makeRacer(0, (selection.driver + i) % drivers.length, d.colour);
+    : i === YOU ? makeRacer(selection.vehicle, selection.driver) : makeRacer(0, (selection.driver + 1 + (i - 1) % (drivers.length - 1)) % drivers.length, d.colour);
   // Yaw first, then pitch with the slope of the road.
   model.group.rotation.order = 'YXZ';
   scene.add(model.group);
@@ -192,7 +201,7 @@ function newRace() {
   watched = YOU;
   $('spectate').hidden = true;
   resetPoses();
-  boostTap = false;
+  releaseControls();
   effects.clear();
   time = 0;
   raceStart = COUNTDOWN;
@@ -231,7 +240,10 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyE' && !e.repeat && !turbo.disabled) boostTap = true;
-  keys.add(e.code);
+  if (!pressKey(keys, e)) {
+    e.preventDefault();
+    return;
+  }
   if (e.code === 'KeyR' && phase === 'racing' && karts[YOU].finished === null) {
     if (online) resetTap = true;
     else backOnTrack(karts[YOU]);
@@ -240,7 +252,13 @@ addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
+function releaseControls() {
+  keys.clear();
+  boostTap = resetTap = false;
+  held.left = held.right = held.brake = held.drift = false;
+}
+addEventListener('blur', releaseControls);
+addEventListener('pagehide', releaseControls);
 const held = { left: false, right: false, brake: false, drift: false };
 let touched = matchMedia('(pointer: coarse)').matches;
 for (const [id, key] of [['t-left', 'left'], ['t-right', 'right'], ['t-brake', 'brake'], ['t-drift', 'drift']] as const) {
@@ -254,7 +272,7 @@ function myInput(): Input {
   // Touch: the kart accelerates by itself; the brake button slows it (and reverses).
   const throttle = brake ? -1 : down('KeyW', 'ArrowUp') || touched ? 1 : 0;
   const steer = (down('KeyD', 'ArrowRight') || held.right ? 1 : 0) - (down('KeyA', 'ArrowLeft') || held.left ? 1 : 0);
-  const drift = down('Space', 'ShiftLeft', 'ShiftRight') || held.drift;
+  const drift = driftPressed(keys) || held.drift;
   return { throttle, steer, drift, boost: boostTap, reset: resetTap };
 }
 /** Back on the centre line, facing the right way, stopped. */
@@ -647,9 +665,7 @@ const menu = $('menu') as HTMLDialogElement;
 function openMenu() {
   if (menu.open) return;
   audio.pause(true);
-  keys.clear();
-  boostTap = false;
-  held.left = held.right = held.brake = held.drift = false;
+  releaseControls();
   $('menu-title').textContent = phase === 'done' ? 'Race menu' : 'Race paused';
   $('resume').textContent = phase === 'done' ? 'Back to results' : 'Resume';
   $('courses').replaceChildren();
@@ -700,6 +716,7 @@ if (net) {
 menu.onclose = () => { last = performance.now(); ($('pause') as HTMLElement).blur(); audio.pause(false); };
 menu.onkeydown = e => { if (e.code === 'KeyP' && !e.repeat) menu.close(); };
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseControls();
   audio.pause(document.hidden || menu.open);
   if (!document.hidden) last = performance.now();
   if (document.hidden && phase !== 'done' && !warp && !overview && !online) openMenu();
@@ -712,8 +729,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 const overview = new URLSearchParams(location.search).has('overview');
 function placeCamera(dt: number, snap = false) {
   // Follow the kart where it is drawn (with an online correction still easing in), so the view never jumps.
-  const o = offsets[watched];
-  const me = { ...visual[watched], x: visual[watched].x + o.x, y: visual[watched].y + o.y, z: visual[watched].z + o.z, heading: visual[watched].heading + o.h };
+  const me = visual[watched];
   if (overview) {
     scene.fog = null;
     camera.near = 12; camera.far = 2600; camera.updateProjectionMatrix();
@@ -748,8 +764,13 @@ function placeCamera(dt: number, snap = false) {
     const landing = effects.landing(watched);
     camera.translateY(-.17*landing*Math.sin((1-landing)*7));
   }
-  // Wider with speed, and a kick on a boost pad.
-  const fov = (camera.aspect < 1 ? 78 : 62) + Math.max(0, me.speed) * 0.25 + (me.boost > 0 ? 10 : 0);
+  // Keep the rider visible through ignition before widening the chase view.
+  const launch = !snap && !cameraMode && !effects.reduced.matches ? models[watched].boostKick ?? 0 : 0;
+  if (launch) {
+    camera.translateZ(-.65 * launch);
+    camera.translateY(-.18 * launch);
+  }
+  const fov = (camera.aspect < 1 ? 78 : 62) + Math.max(0, me.speed) * 0.25 + (me.boost > 0 ? 10 - 6 * launch : 0);
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = snap ? fov : THREE.MathUtils.damp(camera.fov, fov, me.boost > 0 && !effects.reduced.matches ? 18 : 10, dt);
     camera.updateProjectionMatrix();
@@ -763,12 +784,12 @@ const trails = nitroTrails(scene);
 /** What the other people are driving with (bots: null), the karts of people who are not here, and the eased corrections. */
 let others: (Input | null)[] = DRIVERS.map(() => null);
 let ghost: boolean[] = DRIVERS.map(() => false);
-const offsets = DRIVERS.map(() => ({ x: 0, y: 0, z: 0, h: 0 }));
+const offsets = DRIVERS.map(correction);
 function applyState(state: RaceState) {
   if (phase === 'done') return;
   // Back after a reconnect: take the status cover away.
   loading.hidden = true;
-  const before = karts.map(k => [k.x, k.y, k.z, k.heading, k.s]);
+  const before = karts.map(k => ({ ...k }));
   state.karts.forEach((values, i) => unpackKart(values, karts[i]));
   // Taps (boost, back on track) happen once on the server; never replay someone else's.
   others = state.inputs.map(p => { const input = p && unpackInput(p); return input && { ...input, boost: false, reset: false }; });
@@ -783,20 +804,7 @@ function applyState(state: RaceState) {
     time += STEP;
     if (time >= raceStart) advance(track, karts, others.map((o, i) => (i === YOU ? input : o)), ghost, time);
   }
-  karts.forEach((k, i) => {
-    const [x, y, z, h] = before[i], o = offsets[i];
-    const dx = x - k.x, dy = y - k.y, dz = z - k.z;
-    if (dx * dx + dz * dz > 36) Object.assign(o, { x: 0, y: 0, z: 0, h: 0 });
-    else { o.x += dx; o.y += dy; o.z += dz; o.h += Math.atan2(Math.sin(h - k.heading), Math.cos(h - k.heading)); }
-    // Preserve the last physics step across server packets arriving between render frames.
-    const a = previous[i];
-    if (Math.hypot(dx, dz) > 6) Object.assign(a, k);
-    else {
-      a.x -= dx; a.y -= dy; a.z -= dz;
-      a.heading += k.heading - h;
-      a.s += k.s - before[i][4];
-    }
-  });
+  karts.forEach((k, i) => reconcile(previous[i], before[i], k, offsets[i]));
   phase = time >= raceStart ? 'racing' : 'countdown';
 }
 /** The server's last word: the race is over and this is the order. Show it, tell the platform once. */
@@ -816,7 +824,6 @@ function finishRace() {
 newRace();
 if (net && firstState) {
   net.listen(applyState, () => {});
-  applyState(firstState);
 }
 placeCamera(0, true);
 const count = $('count');
@@ -888,15 +895,12 @@ renderer.setAnimationLoop(now => {
   if (phase === 'racing') audio.music(winter ? 'snow' : 'harbor');
   audio.drive(karts[YOU], phase === 'racing' && karts[YOU].finished === null && !overview);
   interpolatePoses(acc / STEP);
-  const fade = Math.exp(-10 * frame);
   visual.forEach((k, i) => {
     const model = models[i];
-    // Online: a correction from the server is eased in instead of jumping the kart.
-    const o = offsets[i];
-    o.x *= fade; o.y *= fade; o.z *= fade; o.h *= fade;
+    if (net) easePose(k, offsets[i], frame);
     model.group.visible = !ghost[i];
-    model.group.position.set(k.x + o.x, k.y + o.y, k.z + o.z);
-    model.group.rotation.y = k.heading + o.h - (circuit ? k.slip * 0.58 : 0);
+    model.group.position.set(k.x, k.y, k.z);
+    model.group.rotation.y = k.heading - (circuit ? k.slip * 0.58 : 0);
     // Nose up on a climb (the road's slope along the way the kart faces); in the air, along the flight.
     const p = track.samples[k.index];
     const facing = Math.sin(k.heading) * p.tx + Math.cos(k.heading) * p.tz;
@@ -904,7 +908,7 @@ renderer.setAnimationLoop(now => {
       ? -Math.atan2(k.vy, Math.max(4, Math.abs(k.speed))) * 0.7
       : k.y > 0.02 || heightAt(track, k.s + 1) > 0.02 ? -Math.atan((heightAt(track, k.s + 1) - heightAt(track, k.s - 1)) / 2 * facing) : 0;
     model.group.rotation.x += (pitch - model.group.rotation.x) * (1 - Math.exp(-frame * 12));
-    model.animate(frame, k.steer, k.speed, k.drift);
+    model.animate(frame, k.steer, k.speed, k.drift, k.boost > 0 && !effects.reduced.matches);
   });
   if (!overview) effects.update(visual, frame, phase === 'racing' && karts[YOU].finished === null && myInput().throttle < 0);
 

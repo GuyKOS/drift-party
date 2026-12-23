@@ -1,6 +1,7 @@
+import { availableDrivers, VEHICLES, isDriver } from '../shared/looks';
 import { attachGarage } from './garage';
 import { createServer } from 'node:http';
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import * as fs from 'node:fs';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -8,7 +9,7 @@ import { createNakaPlatform, fileResultStore } from '../docs/game-kit/naka-platf
 import type { Input } from '../shared/kart';
 import type { ServerMessage } from '../shared/protocol';
 import type { Round } from '../shared/cup';
-import { createRace, gridSize, LEGS, legOf, matchResults, MAX_HUMANS, nextLeg, otherCourse, packInput, packKart, startRace, STEP, stepRace, unpackInput, type CourseId, type Race } from '../shared/race';
+import { createRace, drawCourse, gridSize, isCourse, LEGS, legOf, matchResults, MAX_HUMANS, nextLeg, otherCourse, packInput, packKart, startRace, STEP, stepRace, unpackInput, type CourseId, type Race } from '../shared/race';
 
 // PLATFORM=naka: players come from the NAKA Lite lobby with a launch token. Unset: open /?session=<any name> in a
 // few tabs for a local test race (practice without ?session runs in the page and needs no server).
@@ -26,8 +27,8 @@ if (naka) {
 
 /** The garage countdown once everyone is ready. */
 const LOBBY_COUNTDOWN_MS = 3_000;
-/** The garage starts the race by itself this long after the first person joins (picks not made are random). */
-const LOBBY_MAX_MS = 90_000;
+/** The time to pick a vehicle once the required players have joined. */
+const LOBBY_MAX_MS = 30_000;
 /** Give up on a room nobody joined. */
 const WAIT_MS = 120_000;
 /**
@@ -37,12 +38,10 @@ const WAIT_MS = 120_000;
 const ROSTER_WAIT_MS = 120_000;
 /** Between the races of a match: the first race's result shows this long, then the pages reload into the next. */
 const INTERMISSION_MS = 8_000;
-/** The next race starts once everyone who was here has loaded it, or this long after the intermission at most. */
+/** A race starts once everyone who was here has loaded it, or after this much time to load. */
 const LEG_LOAD_MS = 30_000;
 /** Keep a finished room this long, so a reload still shows the result. */
 const KEEP_ENDED_MS = 600_000;
-/** Local test rooms: up to this many people. */
-const LOCAL_MAX = 4;
 /** Send the race every this many steps (20 a second). */
 const SEND_EVERY = 3;
 /** Inputs kept waiting for a player: a page that runs fast loses the oldest beyond this. */
@@ -57,7 +56,7 @@ type Room = {
   /** Which race of the match `race` is (0-based), and the races already run. */
   leg: number;
   past: Round[];
-  /** The next race: when the pages reload into it, who is expected back, and who has come. */
+  /** When clients can load the locked course (0 in the garage), who is expected, and who has loaded it. */
   nextAt: number;
   expected: Set<number>;
   loaded: Set<number>;
@@ -65,13 +64,16 @@ type Room = {
   ids: string[];
   session: string;
   local: boolean;
+  minPlayers: number;
   created: number;
-  firstJoin: number;
+  pickDeadline: number;
   startedAt: number;
   /** When the waiting screen was last sent. */
   waitSent: number;
   /** The garage: who picked a kart themselves, who is ready, and when the 3 s countdown began (0: not running). */
   chosen: boolean[];
+  driverChosen: boolean[];
+  votes: (CourseId | null)[];
   ready: boolean[];
   countdownAt: number;
   /** Real time of the last step, and steps taken (for SEND_EVERY). */
@@ -124,31 +126,34 @@ const send = (ws: WebSocket, message: ServerMessage) => {
   if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 256_000) ws.send(JSON.stringify(message));
 };
 const secret = () => randomBytes(24).toString('base64url');
-/** The course for a session: the same every time for that session, both courses over many sessions. */
-const courseFor = (session: string, people: number): CourseId =>
-  people > gridSize('snow') || createHash('sha256').update(session).digest()[0] % 2 === 0 ? 'circuit' : 'snow';
-/** The vehicles a player can pick (2 and 3 are retired). */
-const VEHICLES = [0, 1, 4, 5, 6];
 const lookOf = (value: unknown) => {
   const look = value as { vehicle?: unknown; driver?: unknown } | null;
-  const ok = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
-  return { vehicle: VEHICLES.includes(look?.vehicle as number) ? look!.vehicle as number : 0, driver: ok(look?.driver, 3) ? look!.driver as number : 0 };
+  return { vehicle: VEHICLES.includes(look?.vehicle as number) ? look!.vehicle as number : 0, driver: isDriver(look?.driver) ? look.driver : 0 };
 };
 
-function createRoom(session: string, names: string[], ids: string[], local: boolean): Room {
-  const race = createRace(courseFor(session, names.length), names.map(name => ({ name: name.slice(0, 24) || 'Player', vehicle: 0, driver: 0 })), randomInt);
+function createRoom(session: string, names: string[], ids: string[], local: boolean, minPlayers = names.length): Room {
+  const race = createRace('circuit', names.map(name => ({ name: name.slice(0, 24) || 'Player', vehicle: 0, driver: 0 })), randomInt);
   const now = Date.now();
   return {
-    race, leg: 0, past: [], nextAt: 0, expected: new Set(), loaded: new Set(), ids, session, local, created: now, firstJoin: 0, startedAt: 0, waitSent: 0,
-    chosen: names.map(() => false), ready: names.map(() => false), countdownAt: 0, clock: now, steps: 0, endedAt: 0,
+    race, leg: 0, past: [], nextAt: 0, expected: new Set(), loaded: new Set(), ids, session, local, minPlayers, created: now, pickDeadline: 0, startedAt: 0, waitSent: 0,
+    chosen: names.map(() => false), driverChosen: names.map(() => false), votes: names.map(() => null), ready: names.map(() => false), countdownAt: 0, clock: now, steps: 0, endedAt: 0,
     seats: names.map(() => ({ queue: [], ack: 0, idle: HOLD_STEPS, debt: 0, inputsThisSecond: 0 })),
     sockets: new Map(), resumes: new Map(),
   };
 }
 
+function refreshPreviews(room: Room) {
+  const free = availableDrivers(room.race.drivers, room.driverChosen);
+  room.race.drivers.forEach((d, i) => {
+    if (!room.driverChosen[i] && !free.includes(d.driver)) d.driver = free[0];
+  });
+}
+
 function broadcastDrivers(room: Room) {
   for (const ws of room.sockets.values()) send(ws, { t: 'drivers', drivers: room.race.drivers });
 }
+
+const inGarage = (room: Room) => room.nextAt === 0 && room.race.phase === 'waiting';
 
 function join(ws: WebSocket, room: Room, seat: number, look: unknown) {
   const old = room.sockets.get(seat);
@@ -160,11 +165,14 @@ function join(ws: WebSocket, room: Room, seat: number, look: unknown) {
   bindings.set(ws, { room, seat });
   // A new page counts its inputs from 0 again (a reload, the next race, or opened again from the lobby).
   if (room.seats[seat]) Object.assign(room.seats[seat], { queue: [], ack: 0, idle: HOLD_STEPS, debt: 0 });
-  room.firstJoin ||= Date.now();
-  if (room.leg === 0 && room.race.phase === 'waiting' && look) Object.assign(room.race.drivers[seat], lookOf(look));
+  if (inGarage(room)) {
+    if (everyoneHere(room)) room.pickDeadline ||= Date.now() + LOBBY_MAX_MS;
+    if (look && !room.chosen[seat] && !room.driverChosen[seat]) Object.assign(room.race.drivers[seat], lookOf(look));
+    refreshPreviews(room);
+  }
   if (room.leg > 0) room.loaded.add(seat);
-  send(ws, { t: 'joined', resume, seat, course: room.race.course, leg: room.leg, legs: LEGS, past: room.past, started: room.race.phase !== 'waiting' });
-  if (room.leg === 0 && room.race.phase === 'waiting') {
+  send(ws, { t: 'joined', resume, seat, course: room.race.course, leg: room.leg, legs: LEGS, past: room.past, started: !inGarage(room) });
+  if (inGarage(room)) {
     broadcastDrivers(room);
     broadcastLobby(room);
   } else send(ws, { t: 'drivers', drivers: room.race.drivers });
@@ -183,55 +191,83 @@ function sendState(room: Room, seat: number, ws: WebSocket) {
 }
 
 // ---- the garage before the race ----
-/** The host: the first person on the roster who is here. They may start the race before everyone is ready. */
-/** A platform race needs its whole roster connected to start; a test room races whoever came. */
-const everyoneHere = (room: Room) => room.local || room.sockets.size === room.seats.length;
+/** A platform race needs its whole roster; a test room can set its expected player count. */
+const everyoneHere = (room: Room) => room.sockets.size >= room.minPlayers;
+const canStartNow = (room: Room) => room.local && everyoneHere(room) && [...room.sockets.keys()].every(seat => room.chosen[seat]);
+/** The host is the first person on the roster who is here. */
 const hostSeat = (room: Room) => [...room.seats.keys()].find(seat => room.sockets.has(seat)) ?? -1;
 
 function broadcastLobby(room: Room) {
-  if (room.leg > 0 || room.race.phase !== 'waiting') return;
+  if (!inGarage(room)) return;
   const now = Date.now();
   const message: ServerMessage = {
-    t: 'lobby', ready: room.ready, chosen: room.chosen,
+    t: 'lobby', ready: room.ready, chosen: room.chosen, driverChosen: room.driverChosen, votes: room.votes,
     present: room.seats.map((_, seat) => room.sockets.has(seat)),
     host: hostSeat(room),
     startsIn: room.countdownAt ? Math.max(0, LOBBY_COUNTDOWN_MS - (now - room.countdownAt)) : null,
-    autoIn: room.firstJoin && everyoneHere(room) ? Math.max(0, LOBBY_MAX_MS - (now - room.firstJoin)) : null,
+    autoIn: room.pickDeadline && everyoneHere(room) ? Math.max(0, room.pickDeadline - now) : null,
     cancelIn: room.local || everyoneHere(room) ? null : Math.max(0, ROSTER_WAIT_MS - (now - room.created)),
-    forceable: everyoneHere(room),
+    forceable: room.local ? canStartNow(room) : null,
   };
   for (const ws of room.sockets.values()) send(ws, message);
 }
 
 /** A pick, ready / not ready, or the host's start. Only before the race. Changing your pick takes your ready back. */
-function lobbyMessage(room: Room, seat: number, msg: { t: string; ready?: unknown; vehicle?: unknown; driver?: unknown }) {
+function lobbyMessage(room: Room, seat: number, msg: { t: string; ready?: unknown; vehicle?: unknown; driver?: unknown; course?: unknown }) {
   const state = room.seats[seat];
-  if (room.leg > 0 || room.race.phase !== 'waiting' || ++state.inputsThisSecond > 120) return;
+  if (!inGarage(room) || ++state.inputsThisSecond > 120) return;
   if (msg.t === 'look') {
-    Object.assign(room.race.drivers[seat], lookOf(msg));
-    room.chosen[seat] = true;
+    if (!isDriver(msg.driver)) return;
+    if (room.race.drivers.some((d, i) => i !== seat && room.driverChosen[i] && d.driver === msg.driver)) {
+      broadcastDrivers(room);
+      broadcastLobby(room);
+      return;
+    }
+    if (msg.vehicle !== undefined) {
+      const vehicle = VEHICLES.find(id => id === msg.vehicle);
+      if (vehicle === undefined) return;
+      room.race.drivers[seat].vehicle = vehicle;
+      room.chosen[seat] = true;
+    }
+    room.race.drivers[seat].driver = msg.driver;
+    room.driverChosen[seat] = true;
+    refreshPreviews(room);
     room.ready[seat] = false;
     broadcastDrivers(room);
+  } else if (msg.t === 'vote') {
+    const course = msg.course;
+    if (!isCourse(course) || room.seats.length > gridSize(course) || room.votes[seat] === course) return;
+    room.votes[seat] = course;
+    room.ready[seat] = false;
+    room.countdownAt = 0;
   } else if (msg.t === 'ready') {
-    room.ready[seat] = msg.ready === true;
-    if (room.ready[seat]) room.chosen[seat] = true;
-  } else if (msg.t === 'force' && seat === hostSeat(room) && everyoneHere(room)) {
-    begin(room, Date.now());
+    room.ready[seat] = msg.ready === true && room.chosen[seat];
+  } else if (msg.t === 'force' && seat === hostSeat(room) && canStartNow(room)) {
+    lockCourse(room, Date.now());
     return;
   }
   broadcastLobby(room);
 }
 
-/** Into the race: people who did not pick get a random kart and driver. There are no bots: only people race. */
-function begin(room: Room, now: number) {
-  const { race } = room;
-  race.drivers.forEach((driver, seat) => {
+/** Close the garage, choose the starting circuit and wait for the racers to load it. */
+function lockCourse(room: Room, now: number) {
+  const connected = [...room.sockets.keys()];
+  const course = drawCourse(connected.map(seat => room.votes[seat]), room.seats.length, randomInt);
+  room.race.drivers.forEach((driver, seat) => {
     if (!driver.human) return;
-    if (!room.chosen[seat]) Object.assign(driver, { vehicle: VEHICLES[randomInt(VEHICLES.length)], driver: randomInt(4) });
+    if (!room.chosen[seat]) driver.vehicle = VEHICLES[randomInt(VEHICLES.length)];
+    if (!room.driverChosen[seat]) {
+      const free = availableDrivers(room.race.drivers, room.driverChosen);
+      driver.driver = free[randomInt(free.length)];
+      room.driverChosen[seat] = true;
+    }
   });
-  startRace(race);
-  room.clock = room.startedAt = now;
+  if (course !== room.race.course) room.race = nextLeg(room.race, course, randomInt);
+  room.nextAt = now;
+  room.expected = new Set(connected);
+  room.loaded.clear();
   broadcastDrivers(room);
+  for (const ws of room.sockets.values()) send(ws, { t: 'grid', course });
 }
 
 wss.on('connection', ws => {
@@ -248,8 +284,12 @@ wss.on('connection', ws => {
       if (binding) {
         const { room, seat } = binding;
         if (room.sockets.get(seat) !== ws) return;
-        if (msg.t === 'look' || msg.t === 'ready' || msg.t === 'force') {
+        if (msg.t === 'look' || msg.t === 'vote' || msg.t === 'ready' || msg.t === 'force') {
           lobbyMessage(room, seat, msg);
+          return;
+        }
+        if (msg.t === 'loaded') {
+          if (room.leg === 0 && room.nextAt && room.race.phase === 'waiting') room.loaded.add(seat);
           return;
         }
         if (msg.t !== 'in' || !Number.isSafeInteger(msg.seq) || !Array.isArray(msg.k) || msg.k.length > 10) return;
@@ -278,15 +318,21 @@ wss.on('connection', ws => {
       }
       if (typeof msg.session !== 'string' || !msg.session || msg.session.length > 128) throw new Error('Open the game from the NAKA Lite lobby.');
       if (!naka) {
-        // Local test room: whoever opens /?session=<name> before the start gets the next seat.
+        // Local test room: add &players=<count> to wait for a full group before the selection timer starts.
         let room = rooms.get(msg.session);
         if (!room) {
-          room = createRoom(msg.session, Array.from({ length: LOCAL_MAX }, (_, i) => 'Player ' + (i + 1)), [], true);
+          const count = msg.players;
+          if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > MAX_HUMANS)) {
+            throw new Error('Choose between 1 and ' + MAX_HUMANS + ' players for this test room.');
+          }
+          const names = Array.from({ length: count ?? MAX_HUMANS }, (_, i) => 'Player ' + (i + 1));
+          room = createRoom(msg.session, names, [], true, count ?? 1);
           rooms.set(msg.session, room);
         }
         const claimed = new Set(room.resumes.values());
         const seat = [...room.seats.keys()].find(i => !claimed.has(i));
-        if (room.race.phase !== 'waiting' || seat === undefined) throw new Error('This test race has already started.');
+        if (!inGarage(room)) throw new Error('This test race has already started.');
+        if (seat === undefined) throw new Error('This test room is full.');
         join(ws, room, seat, msg.look);
         return;
       }
@@ -317,8 +363,10 @@ wss.on('connection', ws => {
     const binding = bindings.get(ws);
     if (!binding || binding.room.sockets.get(binding.seat) !== ws) return;
     binding.room.sockets.delete(binding.seat);
-    if (binding.room.leg === 0 && binding.room.race.phase === 'waiting') {
+    if (inGarage(binding.room)) {
       binding.room.ready[binding.seat] = false;
+      binding.room.driverChosen[binding.seat] = false;
+      binding.room.chosen[binding.seat] = false;
       broadcastLobby(binding.room);
     }
   });
@@ -393,7 +441,7 @@ setInterval(() => {
   for (const [key, room] of rooms) {
     const { race } = room;
     const first = room.leg === 0;
-    const cancelled = first && race.phase === 'waiting' && !room.local && !everyoneHere(room) && now - room.created > ROSTER_WAIT_MS;
+    const cancelled = inGarage(room) && !room.local && !everyoneHere(room) && now - room.created > ROSTER_WAIT_MS;
     if (cancelled || (first && race.phase === 'waiting' && !room.sockets.size && now - room.created > WAIT_MS) || (race.phase === 'ended' && now - room.endedAt > KEEP_ENDED_MS)) {
       for (const ws of room.sockets.values()) {
         if (cancelled) send(ws, { t: 'error', message: 'Not everyone joined in time, so this match was cancelled. Nobody won or lost coins.' });
@@ -403,21 +451,25 @@ setInterval(() => {
       rooms.delete(key);
       continue;
     }
-    if (!first && race.phase === 'waiting' && now >= room.nextAt) {
-      // The next race of the match: no garage. It starts once everyone who was here has loaded it (or after a while).
+    if (room.nextAt && race.phase === 'waiting' && now >= room.nextAt) {
       if ([...room.expected].every(seat => room.loaded.has(seat)) || now - room.nextAt > LEG_LOAD_MS) {
         startRace(race);
         room.clock = now;
+        if (first) room.startedAt = now;
       }
-    } else if (first && race.phase === 'waiting' && room.sockets.size) {
-      // Everyone on the roster here and ready (a test room: everyone who came): count down 3 s, then race.
+    } else if (inGarage(room) && room.sockets.size) {
+      // Once enough players have joined, everyone connected can ready up to start the 3 s countdown.
       const here = [...room.seats.keys()].filter(seat => room.sockets.has(seat));
-      const allReady = (room.local || here.length === room.seats.length) && here.every(seat => room.ready[seat]);
+      const allReady = everyoneHere(room) && here.every(seat => room.ready[seat]);
       if (allReady !== !!room.countdownAt) {
         room.countdownAt = allReady ? now : 0;
         broadcastLobby(room);
       }
-      if ((room.countdownAt && now - room.countdownAt >= LOBBY_COUNTDOWN_MS) || (everyoneHere(room) && now - room.firstJoin >= LOBBY_MAX_MS)) begin(room, now);
+      const pickTimeOver = room.pickDeadline > 0 && now >= room.pickDeadline && everyoneHere(room);
+      if ((room.countdownAt && now - room.countdownAt >= LOBBY_COUNTDOWN_MS) || pickTimeOver) {
+        lockCourse(room, now);
+        continue;
+      }
     }
     const due = Math.min(12, Math.floor((now - room.clock) / (STEP * 1000)));
     room.clock += due * STEP * 1000;

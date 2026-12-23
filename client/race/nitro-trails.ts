@@ -67,8 +67,15 @@ export function nitroTrails(scene: THREE.Scene) {
     for (const old of history) old.age += dt;
     history.unshift(sample);
     sample.age = 0;
-    sample.centre.set(0, .37, -rear - .22).applyQuaternion(body.quaternion).add(body.position);
-    sample.right.set(1, 0, 0).applyQuaternion(body.quaternion);
+    sample.centre.set(0, body.userData.trailHeight ?? .37, -rear - .22);
+    sample.right.set(1, 0, 0);
+    const chassis = body.getObjectByName('exhaust-chassis');
+    if (chassis) {
+      sample.centre.applyQuaternion(chassis.quaternion);
+      sample.right.applyQuaternion(chassis.quaternion);
+    }
+    sample.centre.applyQuaternion(body.quaternion).add(body.position);
+    sample.right.applyQuaternion(body.quaternion);
     const lifetime = reduced ? .084 : .115;
     for (const { mesh, side } of ribbons) {
       const { position, uv } = mesh.geometry.attributes;

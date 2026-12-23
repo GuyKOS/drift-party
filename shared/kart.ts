@@ -182,14 +182,28 @@ export function stepKart(k: Kart, input: Input, dt: number, track: Track, time: 
   }
   // Where on the track; the barrier (or a bridge's railing) pushes you back and costs speed.
   let where = locate(track, k.x, k.z, k.index);
-  const onBridge = k.y > 0.5 && track.samples[where.index].rail;
+  // Slot roads draw one continuous rail at the same width on and off bridges.
+  const onBridge = !track.slotRoad && k.y > 0.5 && track.samples[where.index].rail;
   const limit = onBridge ? deckHalf(track) - 0.9 : track.barrier;
   if (Math.abs(where.lateral) > limit) {
     const p = track.samples[where.index];
-    const over = where.lateral - Math.sign(where.lateral) * (limit - 0.18);
+    const side = Math.sign(where.lateral);
+    const outward = side * (fz * p.tx - fx * p.tz) * Math.sign(k.speed);
+    // A glancing contact slides along the rail. Only a steep hit triggers the crash pause.
+    const scrape = track.slotRoad && !k.impact && outward < Math.sin(Math.PI / 12);
+    const over = where.lateral - side * (limit - (scrape ? .01 : .18));
     k.x -= -p.tz * over;
     k.z -= p.tx * over;
-    stopAtWall(p.tx, p.tz, Math.sign(where.lateral));
+    if (scrape) {
+      // Rail friction also applies when another kart pushes us against the wall.
+      k.speed *= Math.exp(-dt);
+      if (outward > 0) {
+        const angle = Math.min(Math.asin(outward), 3 * dt);
+        k.heading = wrap(k.heading + side * Math.sign(fx * p.tx + fz * p.tz) * angle);
+        k.speed *= Math.sqrt(1 - outward * outward);
+      }
+      k.recoil = 0;
+    } else stopAtWall(p.tx, p.tz, side);
     where = locate(track, k.x, k.z, where.index);
   }
   // The side of a ramp or a raised road is a wall: stop outside it.

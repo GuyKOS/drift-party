@@ -8,8 +8,9 @@ import kartUrl from '../assets/kart.glb?url';
 
 export type KartModel = {
   group: THREE.Group;
+  boostKick?: number;
   /** Per frame: smooth the lean into turns. */
-  animate(dt: number, steer: number, speed: number, drift?: number): void;
+  animate(dt: number, steer: number, speed: number, drift?: number, boosting?: boolean): void;
 };
 
 /** Length of the kart in metres (the physics radius is 1.15). */

@@ -6,30 +6,70 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./race/race.css">
 <canvas id="view"></canvas>
-<button id="sound" aria-label="Sound on/off (M)" title="Sound (M)">&#128266;</button>
+<button id="sound" aria-label="Sound on/off (M)" title="Sound (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="muted" d="M16 10l5 5m0-5-5 5"/></svg></button>
 <div id="loading">Loading garage&hellip;</div>
 <main id="garage" hidden>
   <section class="showroom">
-    <div id="venue"></div>
-    <div id="stage"></div>
-    <div class="caption"><strong id="ride-name"></strong><button id="rotate" aria-label="Rotate preview">&#8635;</button></div>
-    <section class="grid-room">
-      <header><span>Starting grid</span><i class="rule"></i><span id="ready-count" role="status">Connecting...</span></header>
-      <div id="lineup"></div>
+    <section class="circuit-panel" aria-labelledby="circuit-title">
+      <span id="circuit-context"></span>
+      <div class="circuit-tab"><h2 id="circuit-title">Select circuit</h2><span id="circuit-subtitle" lang="th">เลือกสนามแข่ง</span></div>
+      <div class="circuit-index"><span id="circuit-total"></span><span id="circuit-position"></span></div>
+      <div class="circuit-carousel">
+        <button type="button" id="circuit-prev" class="circuit-arrow" aria-label="Select previous circuit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div id="venue"></div>
+        <button type="button" id="circuit-next" class="circuit-arrow" aria-label="Select next circuit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
     </section>
+    <div class="garage-preview">
+      <div class="showroom-floor" aria-hidden="true"></div>
+      <div id="stage"></div>
+      <div class="caption">
+        <div><strong id="ride-name"></strong><div id="ride-stats" aria-label="Kart performance"></div></div>
+        <button type="button" id="rotate" aria-label="Rotate preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6 M20 5v6h-6"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <section class="grid-room" aria-labelledby="grid-title">
+    <div class="grid-shell" aria-hidden="true"></div>
+    <header>
+      <h2 id="grid-title">Starting grid</h2>
+      <div id="grid-countdown" aria-hidden="true" hidden>
+        <strong>Game starting in <span id="grid-time"></span></strong>
+      </div>
+      <div class="room-meta">
+        <span id="grid-room-id" hidden></span>
+        <span class="host-crown" id="grid-role" role="img" aria-label="Room host" title="Room host" hidden></span>
+        <span id="grid-laps"></span>
+      </div>
+    </header>
+    <div class="grid-roster">
+      <div class="grid-meta"><span id="grid-course"></span><span id="grid-ready"></span></div>
+      <div id="lineup" role="list" aria-label="Players"></div>
+    </div>
   </section>
   <section class="choices">
-    <h1>Garage</h1>
-    <h2>Vehicle</h2><div id="rides" class="tiles"></div>
-    <h2 id="driver-label">Driver</h2><div id="faces" class="tiles"></div>
-    <div id="lobby-status">
-      <p><b>Lobby status:</b> <span id="status-line">Connecting&hellip;</span><span id="status-ok" hidden>&#10003;</span></p>
-      <div id="status-bar"></div>
-      <small id="status-note"></small>
+    <header class="garage-heading">
+      <h1>Garage</h1>
+      <div class="garage-clock" id="garage-clock">
+        <strong id="clock-label" role="status">Connecting&hellip;</strong>
+        <div class="clock-readout" role="timer" aria-labelledby="clock-label"><strong id="ready-count"></strong><span id="clock-unit" hidden>s</span></div>
+      </div>
+    </header>
+    <div class="garage-picker">
+      <h2>Vehicle</h2><div id="rides" class="tiles"></div>
+      <h2 id="driver-label">Driver</h2><div id="faces" class="tiles"></div>
     </div>
-    <button id="solo-now" hidden><b>&#9654; Start now</b><small>Host can start the match immediately</small></button>
-    <button id="go" disabled><b>Connecting&hellip;</b></button>
-    <small id="room-note" class="room-note">Live garage &middot; Each player races bots separately</small>
+    <div class="garage-actions">
+      <div class="lobby-meter">
+        <p><span>Lobby status</span><strong id="status-line"></strong></p>
+        <progress id="lobby-ready" aria-label="Players ready" value="0" max="1"></progress>
+        <small id="status-note"></small>
+      </div>
+      <button id="go" disabled><b>Connecting&hellip;</b></button>
+      <small id="room-note" class="room-note">Each player races bots separately</small>
+      <strong id="action-countdown" aria-hidden="true" hidden></strong>
+      <button id="solo-now" hidden><b>Start now</b></button>
+    </div>
   </section>
 </main>
 <div id="hud" hidden>

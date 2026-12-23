@@ -26,6 +26,8 @@ export const onlineSession = sessionIdFromUrl();
  */
 export function connectRace(session: string, look: { vehicle: number; driver: number }, onStatus: (text: string, final?: boolean) => void) {
   let token = takeLaunchToken();
+  const count = new URLSearchParams(location.search).get('players');
+  const players = count === null ? undefined : Number(count);
   const storageKey = 'drift-party:' + session;
   let resume: string | null = null;
   try { resume = sessionStorage.getItem(storageKey); } catch { /* storage may be off in a frame */ }
@@ -43,37 +45,42 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
   let outbox: Input[] = [];
   let first = 0;
   let drivers: Driver[] = [];
+  let course: CourseId = 'circuit';
+  let loaded = false;
+  let latestState: RaceState | undefined;
   let onState: (state: RaceState) => void = () => {};
   let onDrivers: (drivers: Driver[]) => void = () => {};
   let onNext: (course: CourseId, inMs: number) => void = () => {};
   // The garage before the race.
   let mySeat = -1, started = false;
   let lobby: Extract<ServerMessage, { t: 'lobby' }> | undefined;
+  let lobbyAt = 0;
   let onLobby: (view: LobbyView) => void = () => {};
   function showLobby() {
     if (!lobby || mySeat < 0 || drivers.length < lobby.ready.length) return;
     onLobby({
       seats: lobby.ready.map((ready, seat) => ({
         name: drivers[seat].name, vehicle: drivers[seat].vehicle, driver: drivers[seat].driver, ready,
-        chosen: lobby!.chosen[seat], present: lobby!.present[seat], host: lobby!.host === seat, you: seat === mySeat,
+        chosen: lobby!.chosen[seat], driverChosen: lobby!.driverChosen[seat], vote: lobby!.votes[seat], present: lobby!.present[seat], host: lobby!.host === seat, you: seat === mySeat,
       })),
       youHost: lobby.host === mySeat, startsIn: lobby.startsIn, autoIn: lobby.autoIn, cancelIn: lobby.cancelIn,
-      forceable: lobby.forceable, started, at: performance.now(),
+      forceable: lobby.forceable, started, at: lobbyAt,
     });
   }
   const sendNow = (message: ClientMessage) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
   const lobbyControls: Lobby = {
     pick: (vehicle, driver) => sendNow({ t: 'look', vehicle, driver }),
+    vote: course => sendNow({ t: 'vote', course }),
     ready: on => sendNow({ t: 'ready', ready: on }),
     force: () => sendNow({ t: 'force' }),
     watch(view) { onLobby = view; showLobby(); },
   };
 
   return new Promise<{
-    seat: number; course: CourseId; endFlow: typeof endFlow;
+    seat: number; readonly course: CourseId; endFlow: typeof endFlow;
     /** Which race of the match this is (0-based), of `legs`, and the races already run. */
     leg: number; legs: number; past: Round[];
-    /** The race had already started when this page joined (a reload or a re-entry): no garage. */
+    /** The course was already locked when this page joined (a reload or a re-entry): no garage. */
     started: boolean;
     /** The match goes on after this race: `course` next, the page should move on in `inMs`. */
     onNext(next: (course: CourseId, inMs: number) => void): void;
@@ -82,6 +89,8 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
     /** The garage: pick, ready, the host's start, and what everyone else is doing. */
     lobby: Lobby;
     readonly drivers: Driver[];
+    /** The first course is ready to race on this client. */
+    courseLoaded(): void;
     listen(state: (s: RaceState) => void, changed: (d: Driver[]) => void): void;
     /** Queue this step's input: returns it so the page can drive with the same one. */
     push(input: Input): void;
@@ -93,7 +102,7 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
       const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
       socket = ws;
       const send = (message: ClientMessage) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
-      ws.onopen = () => send({ t: 'join', session, token, resume, look });
+      ws.onopen = () => send({ t: 'join', session, token, resume, players, look });
       ws.onmessage = event => {
         if (socket !== ws) return;
         const message = JSON.parse(event.data) as ServerMessage;
@@ -102,6 +111,8 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
             resume = message.resume;
             token = null;
             mySeat = message.seat;
+            course = message.course;
+            started = message.started;
             try { sessionStorage.setItem(storageKey, resume); } catch { /* reloads just cannot resume */ }
             // A new socket: inputs not yet sent again start over from the server's count.
             pending = [];
@@ -109,7 +120,7 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
             if (!joined) {
               joined = true;
               resolve({
-                seat: message.seat, course: message.course, endFlow, lobby: lobbyControls,
+                seat: message.seat, get course() { return course; }, endFlow, lobby: lobbyControls,
                 leg: message.leg, legs: message.legs, past: message.past, started: message.started,
                 onNext(next) { onNext = next; },
                 reloadForNext() {
@@ -120,7 +131,15 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
                   location.reload();
                 },
                 get drivers() { return drivers; },
-                listen(state, changed) { onState = state; onDrivers = changed; },
+                courseLoaded() {
+                  loaded = true;
+                  sendNow({ t: 'loaded' });
+                },
+                listen(state, changed) {
+                  onState = state;
+                  onDrivers = changed;
+                  if (latestState) onState(latestState);
+                },
                 push(input) {
                   if (endFlow.ended) return;
                   const entry = { seq: ++seq, input };
@@ -138,7 +157,7 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
                   return pending.map(p => p.input);
                 },
               });
-            }
+            } else if (loaded) send({ t: 'loaded' });
             break;
           case 'drivers':
             drivers = message.drivers;
@@ -147,12 +166,19 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
             break;
           case 'lobby':
             lobby = message;
+            lobbyAt = performance.now();
             showLobby();
             break;
           case 'next':
             onNext(message.course, message.in);
             break;
+          case 'grid':
+            course = message.course;
+            started = true;
+            showLobby();
+            break;
           case 'state':
+            latestState = message;
             if (message.phase !== 'waiting' && !started) {
               started = true;
               showLobby();

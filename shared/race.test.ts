@@ -428,3 +428,23 @@ test('Both circuits keep bridge grades gentle and continuous in both directions'
     }
   }
 });
+
+for (const track of [CIRCUIT, SNOW]) {
+  test(track.name + ': grazing either rail keeps forward motion on the road and bridge', () => {
+    const bridge = track.samples.findIndex(p => p.rail && p.y > 5);
+    for (const index of [0, bridge]) for (const side of [-1, 1]) for (const drifting of [false, true]) {
+      const p = track.samples[index], lateral = side * (track.barrier - .01);
+      const x = p.x - p.tz * lateral, z = p.z + p.tx * lateral;
+      const k = gridKart(track, 0);
+      const slip = drifting ? side * .2 : 0;
+      Object.assign(k, { index, x, z, y: p.y, lateral, s: p.s, speed: 39, boost: .6,
+        heading: Math.atan2(p.tx, p.tz) - side * .18 - slip, slip, drift: drifting ? side : 0 });
+      stepKart(k, { throttle: 1, steer: 0, drift: drifting }, 1 / 60, track, 0);
+      assert.equal(k.impact, 0);
+      assert.ok(k.speed > 35 && k.boost > 0);
+      assert.ok(Math.abs(k.lateral) <= track.barrier + .01);
+      assert.ok((k.x - x) * p.tx + (k.z - z) * p.tz > .55);
+      if (drifting) assert.equal(k.drift, side);
+    }
+  });
+}

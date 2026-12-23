@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { botInput, KART, rescue } from './kart';
-import { advance, COUNTDOWN, NOBODY_PLAYS, playing, createRace, gridSize, legOf, matchResults, MAX_RACE, nextLeg, otherCourse, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
+import { availableDrivers, drivers, isDriver, VEHICLES } from './looks';
+import { pressKey, driftPressed } from '../client/race/keyboard';
+import { correction, easePose, reconcile } from '../client/race/correction';
+import { CIRCUIT } from './track';
+import { botInput, gridKart, KART, rescue } from './kart';
+import { advance, COUNTDOWN, NOBODY_PLAYS, playing, createRace, drawCourse, gridSize, legOf, matchResults, MAX_RACE, nextLeg, otherCourse, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
 
 const fixed = (n: number) => n - 1; // no shuffle
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ name: 'P' + i, vehicle: 0, driver: 0 }));
+
+test('the first circuit comes from the distinct votes or all circuits when nobody voted', () => {
+  assert.equal(drawCourse(['snow', 'snow', null], 3, () => 0), 'snow');
+  assert.equal(drawCourse(['circuit', null], 2, fixed), 'circuit');
+  assert.equal(drawCourse(['snow', 'snow', 'circuit'], 3, n => {
+    assert.equal(n, 2);
+    return 0;
+  }), 'circuit');
+  assert.equal(drawCourse(['snow', 'circuit'], 2, fixed), 'snow');
+  assert.notEqual(drawCourse([null, null], 2, () => 0), drawCourse([null, null], 2, fixed));
+});
 
 /** Drive every person like a bot (they are present), until the race ends. */
 function runRace(race: Race, present = race.drivers.map(d => d.human)) {
@@ -26,7 +41,7 @@ test('a race has only the people, one kart each, in a shuffled grid order', () =
     assert.deepEqual(race.drivers.map(d => d.name), people(3).map(p => p.name));
     assert.equal(new Set(race.karts.map(k => k.progress)).size, 3, 'each on its own grid slot');
   }
-  assert.throws(() => createRace('snow', people(9), fixed));
+  assert.throws(() => createRace('snow', people(7), fixed));
   assert.throws(() => createRace('circuit', [], fixed));
 });
 
@@ -223,4 +238,75 @@ test('Holding the accelerator alone is not playing; steering, braking or driftin
   assert.equal(playing({ throttle: 1, steer: -1 }), true);
   assert.equal(playing({ throttle: -1, steer: 0 }), true);
   assert.equal(playing({ throttle: 0, steer: 0, drift: true }), true);
+});
+
+test('Garage colours exclude claims but allow previews, changes and a full grid', () => {
+  const roster = drivers.map((_, driver) => ({ driver }));
+  const chosen = roster.map(() => true);
+  assert.deepEqual(VEHICLES, [0, 4, 5, 6, 8, 9]);
+  assert.ok(isDriver(5) && !isDriver(6) && !isDriver(7));
+  assert.deepEqual(availableDrivers(roster, chosen), []);
+  chosen[3] = false;
+  assert.deepEqual(availableDrivers(roster, chosen), [3]);
+  roster[5].driver = 3;
+  assert.deepEqual(availableDrivers(roster, chosen), [5]);
+  chosen[5] = false;
+  assert.deepEqual(availableDrivers(roster, chosen), [3, 5]);
+});
+
+test('Both circuits allow six human drivers and reject a seventh', () => {
+  for (const course of ['circuit', 'snow'] as const) {
+    assert.equal(createRace(course, people(6), fixed).drivers.length, 6);
+    assert.throws(() => createRace(course, people(7), fixed), RangeError);
+  }
+});
+
+test('delayed drift updates preserve both render endpoints and converge without a jump', () => {
+  const before = { ...gridKart(CIRCUIT, 0), x: 0, slip: .34, heading: 3.13 };
+  const previous = { ...before, x: -.4, slip: .32 };
+  const offset = correction();
+  const current = { ...before, x: 6.1, slip: 0, heading: -3.13 };
+  reconcile(previous, before, current, offset);
+  assert.ok(Math.abs(previous.x + offset.x + .4) < 1e-8);
+  assert.ok(Math.abs(previous.slip + offset.slip - .32) < 1e-8);
+  assert.ok(Math.abs(offset.heading) < .03);
+  let x = 0;
+  for (let i = 0; i < 120; i++) {
+    const pose = { ...current };
+    easePose(pose, offset, STEP);
+    if (!i) assert.ok(pose.slip > .28);
+    assert.ok(pose.x >= x && pose.x - x <= .250001);
+    x = pose.x;
+  }
+  assert.ok(Math.abs(x - current.x) < .001);
+  assert.equal(current.slip, 0);
+});
+
+test('a large relocation clears pending drift corrections', () => {
+  const before = gridKart(CIRCUIT, 0);
+  const previous = { ...before }, offset = { ...correction(), slip: .2 };
+  const current = { ...before, x: before.x + 50 };
+  reconcile(previous, before, current, offset);
+  assert.deepEqual(previous, current);
+  assert.deepEqual(offset, correction());
+});
+
+test('steering alone cannot restart drift after focus loss or a new leg', () => {
+  for (const code of ['Space', 'ShiftLeft', 'ShiftRight']) for (const steer of ['KeyA', 'KeyD']) {
+    const keys = new Set<string>();
+    const shiftKey = code !== 'Space';
+    pressKey(keys, { code, repeat: false, shiftKey });
+    assert.ok(driftPressed(keys));
+    keys.clear();
+    pressKey(keys, { code, repeat: true, shiftKey });
+    pressKey(keys, { code: steer, repeat: false, shiftKey });
+    assert.ok(keys.has(steer));
+    assert.equal(driftPressed(keys), false);
+    pressKey(keys, { code, repeat: false, shiftKey });
+    assert.ok(driftPressed(keys));
+    if (shiftKey) {
+      pressKey(keys, { code: steer, repeat: true, shiftKey: false });
+      assert.equal(driftPressed(keys), false);
+    }
+  }
 });

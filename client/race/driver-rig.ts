@@ -1,146 +1,147 @@
+import { Group, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { drivers } from '../../shared/looks';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-// Hub Y/Z, tilt and steering lock, in the normalized vehicle frame.
-export const controls = [
-  [.671,.291,.65,.56], [.85,.241,.44,.59], [1.282,.405,Math.PI/2,.17], [.916,.265,.39,.34],
-  // 4: the 1913 kart. Its driver is posed and rigged exactly as in the Crimson (the arms are baked for that wheel),
-  // and the kart's own steering wheel is moved to this hub, tilt and size instead (see load1913 in garage.ts).
-  [.671,.291,.65,.56],
-];
-const smooth = T.MathUtils.smoothstep;
-const V = T.Vector3;
+// Club1913RS, FangRS, AzureOpen and CrimsonRS share cockpit dimensions and Z-up wheel bones.
+export const usesSportRig = (vehicle: number) => vehicle === 4 || vehicle === 5 || vehicle === 8 || vehicle === 9;
+export const SPORT_SCALE = .625 * .95;
+export const SPORT_LIFT = .032;
 
-// End the posed sleeve inside the cuff. The glove moves as a rigid part
-// of the hand, so its fingertips stay wrapped around the rim at full lock.
-export function fitCuffs(g:T.BufferGeometry, reach:Float32Array){
-  const idx=g.getIndex()!, kept:number[]=[];
-  for(let i=0;i<idx.count;i+=3){
-    const a=idx.getX(i),b=idx.getX(i+1),c=idx.getX(i+2);
-    if(Math.min(reach[a],reach[b],reach[c])<.91)kept.push(a,b,c);
-  }
-  g.setIndex(kept);
-  skinArms(g,reach);
+const sportControls = [SPORT_LIFT + .939 * SPORT_SCALE, .205 * SPORT_SCALE, 28 * Math.PI / 180, .52];
+const sportSeat: [number, number] = [SPORT_LIFT + .659 * SPORT_SCALE, -.208 * SPORT_SCALE];
+// Steering hub height, depth, tilt and lock in chassis space.
+export const controls: Record<number, number[]> = {
+  0: [.671,.291,.65,.56],
+  4: sportControls,
+  5: sportControls,
+  6: [.558,.229,.65,.56],
+  8: sportControls, 9: sportControls,
+};
+
+// Cushion height under the hips and the centre of the seated pelvis.
+const seats: Record<number, [number, number]> = {
+  8: sportSeat, 9: sportSeat,
+  0: [.263,-.133], 4: sportSeat, 5: sportSeat, 6: [.272,-.144],
+};
+export const figures: Object3D[] = [];
+
+export async function loadDrivers(loader: GLTFLoader) {
+
+  await Promise.all(drivers.map(async (name, i) => {
+    const { scene } = await loader.loadAsync(new URL(`../assets/garage/${name}.glb`, import.meta.url).href);
+    scene.traverse(node => { if ((node as Mesh).isMesh) node.castShadow = true; });
+    figures[i] = scene;
+  }));
 }
 
-const leather=new T.MeshStandardMaterial({color:0x161826,roughness:.61});
-const white=new T.MeshStandardMaterial({color:0xfffafa,roughness:.84,vertexColors:true});
-const rims=new Map<number,T.TorusGeometry>();
-const gloveParts=[-1,1].map(side=>{
-  const parts:T.BufferGeometry[]=[];
-  function pad(x:number,y:number,z:number,w:number,h:number,d:number,roll=0,color=0xfffaf4){
-    const part=new T.SphereGeometry(1,16,10);
-    part.scale(w,h,d);
-    part.rotateZ(side*roll);
-    part.translate(side*x,y,z);
-    const rgb=new T.Color(color);
-    const colors=new T.Float32BufferAttribute(new Float32Array(part.attributes.position.count*3),3);
-    for(let i=0;i<colors.count;i++){
-      const n=part.attributes.normal;
-      const seam=1-.38*Math.pow(Math.abs(n.getY(i)),3);
-      const shade=seam*(.78+.12*n.getY(i)+.08*n.getZ(i));
-      colors.setXYZ(i,rgb.r*shade,rgb.g*shade,rgb.b*(shade+.045));
-    }
-    part.setAttribute('color',colors);
-    parts.push(part);
-  }
-  pad(.002,-.033,-.083,.074,.072,.046,0,0xd0d8ec);
-  pad(.005,-.028,-.073,.073,.074,.046);
-  pad(.029,0,-.023,.067,.085,.071);
-  // Rounded knuckles, curled fingers and an opposing thumb.
-  for(let i=0;i<4;i++){
-    const level=.052-i*.035;
-    pad(.045,level,.019,.046,.023,.05,-.08);
-    pad(.009,level-.003,.054,.063-i*.003,.021,.027,-.09);
-  }
-  pad(-.044,.041,-.003,.032,.06,.04,-.46);
-  pad(-.058,.061,.028,.027,.042,.026,-.55);
-  return mergeGeometries(parts);
-});
+// Radius at the centre of each rim, measured in the tilted steering plane.
+const rimRadius: Record<number, number> = { 0: .202, 4: .15, 5: .15, 6: .188, 8: .15, 9: .15 };
+const leather = new MeshStandardMaterial({ color: 0xffffff, roughness: .72 });
+// Share one geometry across both hands and every racer.
+const gloveShape = mergeGeometries([
+  new RoundedBoxGeometry(.136, .118, .128, 2, .045),
+  new RoundedBoxGeometry(.052, .076, .088, 2, .025).rotateZ(-.42).translate(-.055, -.022, .006),
+  new RoundedBoxGeometry(.109, .098, .057, 2, .021).translate(.014, -.038, -.059),
+]);
 
-// Geometry and bind weights are shared. Each racer gets independent bones.
-export function skinArms(g:T.BufferGeometry, reach:Float32Array){
-  const p=g.getAttribute('position');
-  const indices=new T.Uint16BufferAttribute(new Uint16Array(p.count*4),4);
-  const weights=new T.Float32BufferAttribute(new Float32Array(p.count*4),4);
-  for(let i=0;i<p.count;i++){
-    const first=p.getX(i)<0?1:4;
-    const a=reach[i], upper=smooth(a,0,.38), lower=smooth(a,.26,.7), palm=smooth(a,.64,.91);
-    indices.setXYZW(i,0,first,first+1,first+2);
-    weights.setXYZW(i,1-upper,upper-lower,lower-palm,palm);
+export function rigDriver(driver: number, vehicle: number) {
+  const rider = new Group();
+  const figure = clone(figures[driver]);
+  rider.add(figure);
+  const [y,z,tilt] = controls[vehicle];
+  const [seat, depth] = seats[vehicle];
+  // Extending the legs rotates the underside of the suit up relative to the hip bone.
+  const clearance = .058;
+  // Keep the helmet near grid height on the higher seat, scaling about the contact patch.
+  const size = usesSportRig(vehicle) ? .83 : 1;
+  figure.scale.setScalar(size);
+  figure.position.set(0, seat + (clearance - .76) * size, depth + .14 * size);
+  // Extend the legs into the low kart footwells instead of hanging through the floor.
+  for (const side of ['L','R']) {
+    const thigh = figure.getObjectByName('Thigh_' + side)!;
+    thigh.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0), -.69));
   }
-  g.setAttribute('skinIndex',indices);
-  g.setAttribute('skinWeight',weights);
-}
+  rider.updateMatrixWorld(true);
+  const chest = figure.getObjectByName('Chest')!;
+  const chestRest = chest.position.clone();
+  const shift = new Vector3();
+  const head = figure.getObjectByName('Head')!;
+  const neck = figure.getObjectByName('Neck')!;
+  const neckRest = neck.quaternion.clone();
+  const neckY = neck.position.y;
+  const base = head.quaternion.clone();
+  const axis = new Vector3(0,-Math.sin(tilt),Math.cos(tilt));
+  const hands = ['L','R'].map(side => {
+    const hand = figure.getObjectByName('Hand_' + side)!;
+    const arm = hand.parent!, upper = arm.parent!;
+    const shoulder = upper.getWorldPosition(new Vector3());
+    const elbow = arm.getWorldPosition(new Vector3());
+    const wrist = hand.getWorldPosition(new Vector3());
+    const restShoulder = shoulder.clone();
+    const a = shoulder.distanceTo(elbow), b = elbow.distanceTo(wrist);
+    const upperRest = upper.getWorldQuaternion(new Quaternion());
+    const lowerRest = arm.getWorldQuaternion(new Quaternion());
+    const parentInverse = upper.parent!.getWorldQuaternion(new Quaternion()).invert();
+    const upperDir = elbow.clone().sub(shoulder).normalize();
+    const lowerDir = wrist.clone().sub(elbow).normalize();
+    const pivot = new Group();
+    rider.add(pivot);
+    pivot.attach(hand);
+    pivot.position.set(0,y,z);
+    const sign = side === 'L' ? 1 : -1;
+    // The original finger bones remain bound to the skin inside the closed glove.
+    hand.scale.setScalar(.001);
+    const grip = new Mesh(gloveShape, leather);
+    grip.scale.set(sign * size, size, size);
+    grip.castShadow = true;
+    const wheelTilt = new Quaternion().setFromAxisAngle(new Vector3(1,0,0), tilt);
+    const x = .09 * size;
+    const height = Math.sqrt(rimRadius[vehicle] ** 2 - x ** 2);
+    grip.position.set(sign * x, height, 0).applyQuaternion(wheelTilt);
+    grip.quaternion.copy(wheelTilt);
+    grip.rotateZ(-sign * .42);
+    pivot.add(grip);
+    hand.position.copy(grip.position).add(new Vector3(sign * .032, -.018, -.078).multiplyScalar(size));
+    const upperScale = upper.scale.clone();
 
-export function rigDriver(source:T.Mesh, vehicle:number, driver:number){
-  const mesh=new T.SkinnedMesh(source.geometry,source.material);
-  mesh.castShadow=true;
-  for(const child of source.children.slice())mesh.add(child);
-  const root=new T.Bone();
-  root.name='Seat';
-  mesh.add(root);
-  const bones=[root];
-  const [y,z,tilt]=controls[vehicle];
-  const hub=new V(0,y,z),axis=new V(0,-Math.sin(tilt),Math.cos(tilt));
-  const spin=new T.Quaternion();
-  const radius=[.21,.22,0,.155,.21][vehicle];
-  if(!rims.has(vehicle))rims.set(vehicle,new T.TorusGeometry(radius,vehicle===3?.026:.037,14,56));
-  const rim=new T.Mesh(rims.get(vehicle),leather);
-  rim.visible=vehicle!==4; // the 1913 kart has a steering wheel of its own
-  rim.rotation.x=tilt;
-  rim.position.copy(hub);
-  mesh.add(rim);
-  const arms=[-1,1].map(side=>{
-    const upper=new T.Bone(),lower=new T.Bone(),hand=new T.Bone();
-    const prefix=side>0?'Left':'Right';
-    upper.name=prefix+'UpperArm';
-    lower.name=prefix+'Forearm';
-    hand.name=prefix+'Hand';
-    bones.push(upper,lower,hand);
-    root.add(upper); upper.add(lower); lower.add(hand);
-    const shoulder=new V(side*.19,[.71,.92,1.32,1.07,.71][vehicle],-.14);
-    const elbow=new V(side*[.24,.25,.345,.235,.24][vehicle],y-.071,.046);
-    const palm=vehicle===2?new V(side*.469,1.262,.314):new V(side*[.21,.22,0,.155,.21][vehicle],y,z);
-    if(vehicle===2 && driver===1){
-      shoulder.set(side*.17,1.31,-.16);
-      elbow.set(side*.395,1.235,.061);
-      palm.x=side*.455;
-    }
-    const glove=new T.Mesh(gloveParts[side>0?1:0],white);
-    glove.rotation.x=tilt;
-    if(vehicle===3)glove.scale.setScalar(1.12);
-    glove.castShadow=true;
-    hand.add(glove);
-    const bicep=elbow.clone().sub(shoulder),forearm=palm.clone().sub(elbow);
-    upper.position.copy(shoulder); lower.position.copy(bicep); hand.position.copy(forearm);
-    const a=bicep.length(),b=forearm.length();
-    bicep.normalize();forearm.normalize();
-    const target=new V(),joint=new V(),dir=new V(),pole=new V(),q=new T.Quaternion();
-    return ()=>{
-      target.copy(palm).sub(hub).applyQuaternion(spin).add(hub);
-      dir.subVectors(target,shoulder);
-      const distance=dir.length();
-      dir.normalize();
-      // Two-link IK with an outward elbow pole. Allow a small reach extension
-      // for baked sleeves when the outside arm straightens at full lock.
-      const along=Math.min(distance,(distance*distance+a*a-b*b)/(2*distance));
-      pole.subVectors(elbow,shoulder);
-      pole.addScaledVector(dir,-pole.dot(dir)).normalize();
-      joint.copy(shoulder).addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
-      lower.position.subVectors(joint,shoulder);
-      upper.quaternion.setFromUnitVectors(bicep,dir.copy(lower.position).normalize());
-      lower.position.applyQuaternion(q.copy(upper.quaternion).invert());
-      hand.position.subVectors(target,joint);
-      lower.quaternion.setFromUnitVectors(forearm,dir.copy(hand.position).normalize());
-      hand.quaternion.copy(lower.quaternion).invert().multiply(spin);
-      hand.position.applyQuaternion(q.copy(lower.quaternion).invert());
-      lower.quaternion.premultiply(q.copy(upper.quaternion).invert());
+    // Solve the two arm segments in chassis space. The elbow bends down and out.
+    const reach = new Vector3(), pole = new Vector3(), joint = new Vector3();
+    const upperPose = new Quaternion(), lowerPose = new Quaternion();
+    return (angle: number) => {
+      pivot.setRotationFromAxisAngle(axis, angle);
+      wrist.copy(hand.position).applyQuaternion(pivot.quaternion).add(pivot.position);
+      shoulder.copy(restShoulder).addScaledVector(shift, size);
+      reach.subVectors(wrist, shoulder);
+      // Keep the sleeve connected to the cuff at the far side of a turn.
+      const distance = reach.length();
+      const stretch = Math.max(1, distance / ((a + b) * .985));
+      upper.scale.copy(upperScale).multiplyScalar(stretch);
+      const length = a * stretch;
+      reach.normalize();
+      const along = (length*length - (b*stretch)**2 + distance*distance) / (2*distance);
+      pole.set(sign * .55,-1,-.35);
+      pole.addScaledVector(reach,-pole.dot(reach)).normalize();
+      joint.copy(reach).multiplyScalar(along).addScaledVector(pole, Math.sqrt(Math.max(0,length*length-along*along)));
+      upperPose.setFromUnitVectors(upperDir, joint.normalize()).multiply(upperRest);
+      joint.multiplyScalar(length).add(shoulder);
+      lowerPose.setFromUnitVectors(lowerDir, reach.subVectors(wrist,joint).normalize()).multiply(lowerRest);
+      upper.quaternion.copy(parentInverse).multiply(upperPose);
+      arm.quaternion.copy(upperPose).invert().multiply(lowerPose);
     };
   });
-  mesh.bind(new T.Skeleton(bones));
-  return {mesh,turn(angle:number){
-    spin.setFromAxisAngle(axis,angle);
-    for(const solve of arms)solve();
+  for (const move of hands) move(0);
+  return { rider, turn(angle: number, lean: number, tuck: number, kick: number) {
+    shift.set(0, .045 * kick, -.048 * kick);
+    chest.position.copy(chestRest).add(shift);
+    neck.position.y = neckY + Math.max(0, kick) * .022;
+    neck.quaternion.copy(neckRest);
+    neck.rotateX(-.19 * kick);
+    head.quaternion.copy(base);
+    head.rotateZ(lean * .14);
+    head.rotateX(tuck * .09 - .34 * kick);
+    for (const move of hands) move(angle);
   }};
 }

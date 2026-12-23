@@ -4,6 +4,7 @@
  */
 import { botInput, collideKarts, finishRemaining, gridKart, rescue, standings, stepKart, type Input, type Kart } from './kart';
 import { CIRCUIT, SNOW, type Track } from './track';
+import { drivers as driverColours } from './looks';
 import { cupTable, type Round } from './cup';
 
 /** Physics step (s). The server and the page both drive at 60 steps a second. */
@@ -22,8 +23,16 @@ export type CourseId = keyof typeof COURSES;
 export const isCourse = (id: unknown): id is CourseId => typeof id === 'string' && Object.hasOwn(COURSES, id);
 /** Karts on the grid: 12 on a wide road (slotRoad: both courses now), otherwise 8. */
 export const gridSize = (course: CourseId) => (COURSES[course].slotRoad ? 12 : 8);
+
+/** Draw uniformly from the distinct courses voted for, or from all eligible courses when nobody voted. */
+export function drawCourse(votes: (CourseId | null)[], people: number, random: (n: number) => number): CourseId {
+  const eligible = (Object.keys(COURSES) as CourseId[]).filter(course => people <= gridSize(course));
+  const voted = eligible.filter(course => votes.includes(course));
+  const choices = voted.length ? voted : eligible;
+  return choices[random(choices.length)];
+}
 /** The most people in one race. */
-export const MAX_HUMANS = 8;
+export const MAX_HUMANS = driverColours.length;
 
 /** Who drives a kart. `vehicle` and `driver` pick the model (see client/race/garage.ts). */
 export type Driver = { name: string; colour: number; vehicle: number; driver: number; human: boolean };

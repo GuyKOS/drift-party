@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 
 // Normalized wheel face with a curved lip over the outer shoulder of the tyre.
-function rimGeometry() {
+function rimGeometry(club = false) {
   const g = new THREE.PlaneGeometry(1, 1, 64, 20);
   const { position, uv } = g.attributes;
   for (let i = 0; i < position.count; i++) {
     const a = uv.getX(i) * Math.PI * 2;
     const r = Math.min(1.018, uv.getY(i) * 1.2);
-    const x = 1.045 - Math.max(0, uv.getY(i) - .85) * 3;
+    // The Club hub protrudes well beyond the recessed tyre shoulder.
+    const x = club ? 1.02 - .16 * Math.min(1, r * 5) - .21 * THREE.MathUtils.smoothstep(r, .63, .9)
+      - 2 * Math.max(0, uv.getY(i) - .85) : 1.045 - Math.max(0, uv.getY(i) - .85) * 3;
     position.setXYZ(i, x, Math.cos(a) * r, Math.sin(a) * r);
   }
   return g;
@@ -15,19 +17,24 @@ function rimGeometry() {
 
 export function nitroLights(uniforms: { power: THREE.IUniform<number>; surge: THREE.IUniform<number> }) {
   const geometry = rimGeometry();
+  const clubGeometry = rimGeometry(true);
   const base = {
     transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     uniforms,
     vertexShader: `
+      varying float facing;
       varying vec2 vUv;
       void main() {
         vUv = uv;
+        vec3 eye = isOrthographic ? vec3(0.,0.,1.) : normalize(-modelViewMatrix[3].xyz);
+        facing = dot(normalize(normalMatrix[0]), eye);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }`,
   };
   const rim = new THREE.ShaderMaterial({
     ...base,
     fragmentShader: `
+      varying float facing;
       varying vec2 vUv;
       uniform float power, surge;
       void main() {
@@ -40,13 +47,14 @@ export function nitroLights(uniforms: { power: THREE.IUniform<number>; surge: TH
         vec3 tint = mix(vec3(.24,.42,1.),vec3(.65,.16,1.), max(hub,smoothstep(.65,.87,r)));
         tint = mix(tint,vec3(.84,1.,1.),clamp(ring+.85*band+.58*disc,0.,1.));
         float alpha = min(1.,ring+band+disc+hub+.26)*(1.-smoothstep(.91,1.,r));
-        gl_FragColor = vec4(tint,alpha*power);
+        gl_FragColor = vec4(tint,alpha*power*smoothstep(.06,.32,facing));
       }`,
   });
   rim.forceSinglePass = true;
   const lens = new THREE.ShaderMaterial({
     ...base, blending: THREE.AdditiveBlending,
     fragmentShader: `
+      varying float facing;
       varying vec2 vUv;
       uniform float power, surge;
       void main() {
@@ -70,8 +78,8 @@ export function nitroLights(uniforms: { power: THREE.IUniform<number>; surge: TH
       const wheels: THREE.Object3D[] = [];
       body.traverse(node => { if (node.userData.rim) wheels.push(node); });
       for (const wheel of wheels) {
-        const { radius, offset } = wheel.userData.rim;
-        const mesh = new THREE.Mesh(geometry, rim);
+        const { radius, offset, club } = wheel.userData.rim;
+        const mesh = new THREE.Mesh(club ? clubGeometry : geometry, rim);
         mesh.scale.set(offset, radius, radius);
         mesh.renderOrder = 6;
         wheel.add(mesh);
@@ -79,10 +87,10 @@ export function nitroLights(uniforms: { power: THREE.IUniform<number>; surge: TH
       }
       for (const side of [-1,1]) {
         const lamp = new THREE.Mesh(plane, lens);
-        lamp.position.set(side * .27,.36,body.userData.lampZ ?? 1.23);
+        lamp.position.set(side * (body.userData.lampX ?? .27),body.userData.lampY ?? .36,body.userData.lampZ ?? 1.23);
         lamp.rotation.z = side * .15;
         lamp.renderOrder = 6;
-        body.add(lamp);
+        (body.getObjectByName('exhaust-chassis') ?? body).add(lamp);
         fixtures.push(lamp);
       }
     }

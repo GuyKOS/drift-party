@@ -1,3 +1,4 @@
+import { drivers, VEHICLES, isDriver } from '../shared/looks.ts';
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
@@ -22,11 +23,11 @@ export function attachGarage(server: Server) {
     ws.on('error', () => ws.terminate());
     const room: Room = rooms.get(track) ?? { players: new Map(), seconds: 0 };
     const { players } = room;
-    if (players.size >= 8) return ws.close(4001, 'Full');
+    if (players.size >= drivers.length) return ws.close(4001, 'Full');
     rooms.set(track, room);
     let id = 1;
     while ([...players.values()].some(p => p.id === id)) id++;
-    const self = { id, vehicle: 0, driver: 0, ready: false };
+    const self = { id, vehicle: 0, driver: drivers.findIndex((_, i) => ![...players.values()].some(p => p.driver === i)), ready: false };
     players.set(ws, self);
     function publish(start = false) {
       const roster = [...players.values()];
@@ -69,11 +70,13 @@ export function attachGarage(server: Server) {
       if (!players.has(ws)) return;
       let data;
       try { data = JSON.parse(raw.toString()); } catch { return; }
-      if (!data || !Number.isInteger(data.vehicle) || !Number.isInteger(data.driver) || data.driver < 0 || data.driver > 3) return;
-      if (![0, 1, 4, 5, 6].includes(data.vehicle)) data.vehicle = 0;
+      if (!data || !Number.isInteger(data.vehicle) || !isDriver(data.driver)) return;
+      if (!VEHICLES.includes(data.vehicle)) data.vehicle = 0;
+      const conflict = [...players.values()].some(p => p !== self && p.driver === data.driver);
+      if (conflict) data.driver = self.driver;
       const changed = data.vehicle !== self.vehicle || data.driver !== self.driver;
       const ready = !changed && data.ready === true;
-      if (!changed && ready === self.ready) return;
+      if (!changed && ready === self.ready) return conflict ? publish() : undefined;
       Object.assign(self, { vehicle: data.vehicle, driver: data.driver, ready });
       update();
     });

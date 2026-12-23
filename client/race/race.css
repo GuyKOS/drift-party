@@ -266,14 +266,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1b33; col
   body:has(#results:not([hidden])) #sound { top: auto; bottom: 10px; left: 10px; transform: none; }
 }
 /* No scrollbars anywhere: panels still scroll by wheel or touch if a small screen needs it. */
-#results, #menu, #garage, .choices, #lineup { scrollbar-width:none; }
-:is(#results, #menu, #garage, .choices, #lineup)::-webkit-scrollbar { display:none; }
+#results, #menu, #garage, .choices { scrollbar-width:none; }
+:is(#results, #menu, #garage, .choices)::-webkit-scrollbar { display:none; }
 
 /* Sound on/off: above the garage and the race, small, top centre. */
 #sound { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #ffffff44; background: #17172ccc; color: white; font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
-#sound.off { opacity: 0.6; }
+#sound { display: grid; place-items: center; }
+:is(#sound, #rotate, .circuit-arrow) > svg {
+  display: block; width: 22px; height: 22px; pointer-events: none; fill: none;
+  stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2;
+}
+#sound.off .waves, #sound:not(.off) .muted { display: none; }
+#sound.off { color: #b0bfce; }
 /* In the garage the top is the course header: bottom left instead. */
-body:has(#garage:not([hidden])) #sound { top: auto; bottom: 10px; left: 10px; transform: none; }
+
 
 /* ---- over the line: your place, big, under the sound button ---- */
 #finish-status { top: 58px; display: grid; justify-items: center; gap: 2px; padding: 8px 18px 9px; font-size: 12px; letter-spacing: .04em; }
