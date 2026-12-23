@@ -6,7 +6,7 @@
 - **ซ้อม** (URL ไม่มี `?session`): เลือกรถที่ garage แล้วแข่งกับบอท ทุกอย่างคำนวณในเบราว์เซอร์ ใช้ได้เฉพาะในเครื่อง (localhost หรือ IP วงแลน) ถ้า deploy แล้วเปิดลิงก์ตรงจะเห็นแค่ข้อความให้เข้าผ่าน NAKA Lite
 - **เสียง**: สร้างในเบราว์เซอร์ด้วย Web Audio (`client/race/audio.ts`) ยกเว้นเสียงไนตรัส `client/assets/sound/nitro.mp3` (Pixabay, freesound_community "nitro activation" 48077, ใช้ฟรี ไม่ต้องให้เครดิต) ปุ่ม M หรือปุ่มลำโพงปิดเสียง
 - **บน NAKA Lite** (URL มี `?session`): server คำนวณการแข่งให้ทุกคนใน session ไม่มีบอท แข่งกันเฉพาะผู้เล่น คนละคัน
-  1 แมตช์แข่ง 2 สนามต่อกัน (สนามละ 3 รอบ) ระหว่างสนามหน้าเว็บโหลดตัวเองใหม่แล้วกลับเข้าที่นั่งเดิม จบสนามที่ 2 ค่อยส่ง `ended` และผลครั้งเดียว เวลารวมน้อยสุดชนะ
+  One match runs for two laps on the circuit with the most votes. Ties are random. The game announces the circuit before the countdown and reports once at the finish.
 
 ## รัน
 
@@ -30,7 +30,7 @@ npm run build
 | `shared/kart.ts`, `shared/track.ts` | physics ของรถและสนาม (pure function) ใช้ทั้ง server และ client |
 | `shared/race.ts` | การแข่งหนึ่งรอบที่ server รัน: สร้างกริด, step, ผลอันดับ, การแพ็กข้อมูลส่งทางเน็ต |
 | `shared/protocol.ts` | type ของข้อความ WebSocket |
-| `server/index.ts` | เสิร์ฟ `dist/` และ `/ws`<br>สร้างห้องตาม session ลำดับ waiting → countdown → racing → ended (2 สนามต่อแมตช์)<br>เรียก `identify` และเรียก `reportResult` ครั้งเดียว |
+| `server/index.ts` | เสิร์ฟ `dist/` และ `/ws`<br>สร้างห้องตาม session ลำดับ waiting → countdown → racing → ended<br>เรียก `identify` และเรียก `reportResult` ครั้งเดียว |
 | `client/index.html`, `client/race/main.ts` | หน้าแข่ง ใช้ทั้งโหมดซ้อมและโหมดออนไลน์ |
 | `client/race/net.ts` | การเชื่อมต่อออนไลน์: ส่งปุ่มที่กด, ต่อใหม่เมื่อหลุด, ลำดับจบเกมของ platform |
 | `client/end-flow.ts` | กติกาหลังจบเกมบน platform:<br>ส่ง `ended` ครั้งเดียว<br>หน้าสรุปผลค้างไว้และไม่มีอะไรทับ<br>ปุ่ม Back ส่ง `leave` |

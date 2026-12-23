@@ -1,4 +1,3 @@
-import type { Round } from './cup';
 import type { CourseId, Driver, PackedInput, Phase } from './race';
 
 /** What a client may send. The server checks every field. */
@@ -12,23 +11,14 @@ export type ClientMessage =
   | { t: 'vote'; course: CourseId }
   | { t: 'ready'; ready: boolean }
   | { t: 'force' }
-  /** The client has built the first course and can enter the grid countdown. */
+  /** The client has built the chosen course and can enter the grid countdown. */
   | { t: 'loaded' };
 
 /** What the server sends. */
 export type ServerMessage =
-  /**
-   * You are in. `seat` is your kart. Sent again after a reconnect. `leg`: which race of the match this is (0-based) of
-   * `legs`; `past`: the races already run (course, order and times), for the summary at the end.
-   */
   /** `started`: the race was already under way (or over) when you joined: no garage, straight back into it. */
-  | { t: 'joined'; resume: string; seat: number; course: CourseId; leg: number; legs: number; past: Round[]; started: boolean }
-  /**
-   * The race just ended, and the match goes on: the next race is on `course`. The page shows this race's result,
-   * then reloads into the next race (its seat comes back with the resume token) after `in` ms.
-   */
-  | { t: 'next'; course: CourseId; in: number }
-  /** Voting is closed. Load the chosen course before the first race starts. */
+  | { t: 'joined'; resume: string; seat: number; course: CourseId; started: boolean }
+  /** Voting is closed. Load the chosen course before the race starts. */
   | { t: 'grid'; course: CourseId }
   /** Who drives each kart; sent on joining and whenever it changes before the start. */
   | { t: 'drivers'; drivers: Driver[] }

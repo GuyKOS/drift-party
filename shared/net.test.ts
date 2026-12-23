@@ -5,18 +5,17 @@ import { pressKey, driftPressed } from '../client/race/keyboard';
 import { correction, easePose, reconcile } from '../client/race/correction';
 import { CIRCUIT } from './track';
 import { botInput, gridKart, KART, rescue } from './kart';
-import { advance, COUNTDOWN, NOBODY_PLAYS, playing, createRace, drawCourse, gridSize, legOf, matchResults, MAX_RACE, nextLeg, otherCourse, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
+import { advance, COUNTDOWN, NOBODY_PLAYS, playing, createRace, drawCourse, gridSize, legOf, MAX_RACE, prepareGrid, packKart, results, startRace, STEP, stepRace, unpackInput, unpackKart, type Race } from './race';
 
 const fixed = (n: number) => n - 1; // no shuffle
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ name: 'P' + i, vehicle: 0, driver: 0 }));
 
-test('the first circuit comes from the distinct votes or all circuits when nobody voted', () => {
+test('the most votes win and only ties or abstentions require a draw', () => {
   assert.equal(drawCourse(['snow', 'snow', null], 3, () => 0), 'snow');
   assert.equal(drawCourse(['circuit', null], 2, fixed), 'circuit');
-  assert.equal(drawCourse(['snow', 'snow', 'circuit'], 3, n => {
-    assert.equal(n, 2);
-    return 0;
-  }), 'circuit');
+  assert.equal(drawCourse(['snow', 'snow', 'circuit'], 3, () => assert.fail('no tie')), 'snow');
+  assert.equal(drawCourse(['snow', 'circuit', 'circuit', null], 4, fixed), 'circuit');
+  assert.equal(drawCourse(['snow', 'circuit', 'snow', 'circuit'], 4, () => 0), 'circuit');
   assert.equal(drawCourse(['snow', 'circuit'], 2, fixed), 'snow');
   assert.notEqual(drawCourse([null, null], 2, () => 0), drawCourse([null, null], 2, fixed));
 });
@@ -151,9 +150,9 @@ test('back on track never moves a kart along the lap', () => {
   assert.ok(KART.laps > 0);
 });
 
-test('A match is two races: the second keeps the drivers on the other course, people at the back again', () => {
+test('Switching to the voted course keeps the roster and vehicle picks', () => {
   const first = createRace('circuit', [{ name: 'A', vehicle: 1, driver: 2 }, { name: 'B', vehicle: 0, driver: 3 }], n => n - 1);
-  const second = nextLeg(first, otherCourse(first.course), () => 0);
+  const second = prepareGrid(first, 'snow', () => 0);
   assert.equal(second.course, 'snow');
   assert.equal(second.phase, 'waiting');
   assert.deepEqual(second.drivers.map(d => [d.name, d.vehicle, d.driver, d.human]), first.drivers.map(d => [d.name, d.vehicle, d.driver, d.human]));
@@ -162,18 +161,20 @@ test('A match is two races: the second keeps the drivers on the other course, pe
   assert.deepEqual(second.ghost, [true, true]);
 });
 
-test('The match result ranks people over both races by total time, finishers of both first', () => {
-  const race = createRace('circuit', [{ name: 'A', vehicle: 0, driver: 0 }, { name: 'B', vehicle: 0, driver: 0 }, { name: 'C', vehicle: 0, driver: 0 }], () => 0);
-  const n = race.karts.length;
-  const order = (...front: number[]) => [...front, ...Array.from({ length: n }, (_, i) => i).filter(i => !front.includes(i))];
-  const times = (t: Record<number, number | null>) => Array.from({ length: n }, (_, i) => (i in t ? t[i] : 300_000 + i));
-  // A wins race 1 by a lot, B wins race 2 by a little: A is ahead on total time. C did not finish race 2.
-  const first = { id: 'circuit', order: order(0, 1, 2), times: times({ 0: 200_000, 1: 220_000, 2: 210_000 }) };
-  const last = { id: 'snow', order: order(1, 0, 2), times: times({ 0: 215_000, 1: 210_000, 2: null }) };
-  const result = matchResults(first, last, race.drivers);
-  assert.deepEqual(result.map(r => [r.seat, r.rank]), [[0, 1], [1, 2], [2, 3]]);
-  // Race points over both (3 karts): A 3 + 2, B 2 + 3, C 1 + 0.
-  assert.deepEqual(result.map(r => r.score), [5, 5, 1]);
+test('a match finishes after two laps on the selected circuit', () => {
+  assert.equal(KART.laps, 2);
+  for (const course of ['circuit', 'snow'] as const) {
+    const race = createRace(course, people(1), fixed);
+    startRace(race);
+    race.ghost[0] = false;
+    for (let i = 0; i < MAX_RACE / STEP && race.phase !== 'ended'; i++) {
+      race.inputs[0] = botInput(race.karts[0], race.track, 0);
+      stepRace(race);
+    }
+    assert.equal(race.phase, 'ended');
+    assert.ok(Math.abs(race.karts[0].progress - 2 * race.track.length) < 2);
+    assert.equal(results(race)[0].score, 1);
+  }
 });
 
 test('A finished race is kept as its order and times from the green light', () => {

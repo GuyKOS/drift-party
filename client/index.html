@@ -73,7 +73,7 @@
   </section>
 </main>
 <div id="hud" hidden>
-  <div id="place-box" class="panel"><small>POSITION</small><b><span id="place">1</span><i id="field">/8</i></b><small>LAP</small><b><span id="lap">1</span><i>/3</i></b></div>
+  <div id="place-box" class="panel"><small>POSITION</small><b><span id="place">1</span><i id="field">/8</i></b><small>LAP</small><b><span id="lap">1</span><i id="lap-total"></i></b></div>
   <canvas id="minimap" width="220" height="180" aria-hidden="true"></canvas>
   <div id="timer" class="panel"><small>RACE TIME</small><b id="time">0:00.000</b><small>BEST LAP</small><b id="best">&mdash;</b></div>
   <ol id="order" class="panel" aria-label="Running order"></ol>
@@ -104,16 +104,33 @@
     <button id="restart">Restart race</button> <button id="change">Garage</button>
   </dialog>
   <section id="results" hidden>
-    <section id="cup" hidden>
-      <div id="cup-label"></div>
-      <h1 id="cup-you"></h1>
-      <p id="cup-sub"></p>
-      <div id="cup-table"></div>
-      <button id="cup-next"></button>
-    </section>
-    <h1 id="result-title">Finished!</h1>
-    <ol id="result-list"></ol>
-    <p id="record"></p><button id="tracks">Menu</button> <button id="again">Race again</button>
+    <header id="podium">
+      <svg aria-hidden="true" viewBox="0 0 540 140" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="metal" x2="0" y2="1">
+            <stop stop-color="#fff"/><stop offset=".35" stop-color="currentColor"/>
+            <stop offset=".72" stop-color="var(--shade)"/><stop offset="1" stop-color="currentColor"/>
+          </linearGradient>
+          <g id="wing" fill="url(#metal)" stroke="currentColor" stroke-width="1.6">
+            <path d="M3 27 Q24 42 74 55 Q67 102 103 128 Q70 119 59 71 Q10 63 3 27Z"/>
+            <path d="M11 58 L56 75 L62 91 Q24 87 11 58Z"/>
+            <path d="M24 86 L62 96 L73 112 Q40 107 24 86Z"/>
+            <path d="M46 110 L76 116 L95 131 Q66 129 46 110Z"/>
+          </g>
+        </defs>
+        <use href="#wing"/><use href="#wing" transform="translate(540) scale(-1 1)"/>
+      </svg>
+      <div class="stars" aria-hidden="true">&#10022; &#9733; <b>&#9733;</b> &#9733; &#10022;</div>
+      <h1 id="result-title"></h1><strong id="result-sub"></strong>
+    </header>
+    <div id="cup-label"></div>
+    <div id="standings">
+      <ol id="result-list"></ol>
+    </div>
+    <p id="record"></p>
+    <footer>
+      <button id="again">Back to Lobby</button>
+    </footer>
   </section>
   <p id="help">W/↑ accelerate · S/↓ brake/reverse · A D/← → steer · Space/Shift drift &middot; E boost when full · R back on track · C camera</p>
 </div>

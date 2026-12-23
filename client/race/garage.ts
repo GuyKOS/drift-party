@@ -14,7 +14,7 @@ import { controls, rigDriver, figures, loadDrivers, SPORT_SCALE, SPORT_LIFT, use
 const vehicles: Record<number,string> = {0:'Crimson', 4:'Club1913RS', 5:'FangRS', 6:'Viper GT', 8:'AzureOpen', 9:'CrimsonRS'};
 const vehicleIds = VEHICLES;
 export { drivers };
-const garageCourses: { id: CourseId; track: Track; difficulty: string; image: URL }[] = [
+export const garageCourses: { id: CourseId; track: Track; difficulty: string; image: URL }[] = [
   { id: 'snow', track: SNOW, difficulty: 'Advanced', image: new URL('../assets/garage/course-snow.jpg', import.meta.url) },
   { id: 'circuit', track: CIRCUIT, difficulty: 'Technical', image: new URL('../assets/garage/course-circuit.jpg', import.meta.url) },
 ];
@@ -372,7 +372,11 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   }
   let focusedCourse = Math.max(0, garageCourses.findIndex(option => option.id === track));
-  el('circuit-context').textContent = lobby ? 'First race' : course;
+  el('circuit-context').textContent = lobby ? 'Map vote' : course;
+  if (lobby) {
+    el('circuit-title').textContent = 'Vote for circuit';
+    el('circuit-subtitle').textContent = '\u0e42\u0e2b\u0e27\u0e15\u0e2a\u0e19\u0e32\u0e21';
+  }
   el('circuit-total').textContent = `${garageCourses.length} circuits available`;
   const circuitPosition = el('circuit-position');
   function updateCircuitPosition() {
@@ -419,7 +423,7 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     event.preventDefault();
     if (!event.repeat) browseCircuit(event.key === 'ArrowLeft' ? -1 : 1, true);
   };
-  el('grid-course').textContent = lobby ? 'Vote for the first circuit' : course;
+  el('grid-course').textContent = lobby ? 'Most votes win / Ties are random' : course;
   el('grid-laps').textContent = `${KART.laps} laps`;
   const roomId = lobby ? new URLSearchParams(location.search).get('session') : null;
   if (roomId) {

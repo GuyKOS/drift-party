@@ -24,7 +24,7 @@ export const KART = {
   wallPause: 0.24,
   /** Karts are circles of this radius when they touch. */
   radius: 1.15,
-  laps: 3,
+  laps: 2,
   /** Boost pads: how long the boost lasts (s), top speed while it does (× normal), and the pad's size. */
   boostTime: 1.25,
   boostSpeed: 1.35,

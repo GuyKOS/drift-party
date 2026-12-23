@@ -57,7 +57,7 @@ test(name('the grid lines up behind the start line, two by two, nobody overlappi
   assert.deepEqual(standings(karts), [0, 1, 2, 3, 4, 5, 6, 7]);
 });
 
-test(name('bots race three laps: everyone finishes, laps count up, places follow the finish'), () => {
+test(name('bots race two laps: everyone finishes, laps count up, places follow the finish'), () => {
   const lanes = [-3, 3, -1.5, 1.5, 0, -2.5, 2.5, 0.8];
   if (track === CIRCUIT || track === SNOW) lanes.push(-4, 4, -2, 2);
   const karts: Kart[] = lanes.map((_, i) => gridKart(track, i, 0.88 + (i % 4) * 0.03));

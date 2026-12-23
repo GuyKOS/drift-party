@@ -5,7 +5,7 @@
 import { botInput, collideKarts, finishRemaining, gridKart, rescue, standings, stepKart, type Input, type Kart } from './kart';
 import { CIRCUIT, SNOW, type Track } from './track';
 import { drivers as driverColours } from './looks';
-import { cupTable, type Round } from './cup';
+import type { Round } from './cup';
 
 /** Physics step (s). The server and the page both drive at 60 steps a second. */
 export const STEP = 1 / 60;
@@ -24,12 +24,13 @@ export const isCourse = (id: unknown): id is CourseId => typeof id === 'string' 
 /** Karts on the grid: 12 on a wide road (slotRoad: both courses now), otherwise 8. */
 export const gridSize = (course: CourseId) => (COURSES[course].slotRoad ? 12 : 8);
 
-/** Draw uniformly from the distinct courses voted for, or from all eligible courses when nobody voted. */
+/** Each connected seat has one vote. A zero-vote tie includes every eligible course. */
 export function drawCourse(votes: (CourseId | null)[], people: number, random: (n: number) => number): CourseId {
   const eligible = (Object.keys(COURSES) as CourseId[]).filter(course => people <= gridSize(course));
-  const voted = eligible.filter(course => votes.includes(course));
-  const choices = voted.length ? voted : eligible;
-  return choices[random(choices.length)];
+  const counts = eligible.map(course => votes.filter(vote => vote === course).length);
+  const highest = Math.max(...counts);
+  const winners = eligible.filter((_, i) => counts[i] === highest);
+  return winners.length === 1 ? winners[0] : winners[random(winners.length)];
 }
 /** The most people in one race. */
 export const MAX_HUMANS = driverColours.length;
@@ -85,15 +86,8 @@ export function createRace(course: CourseId, humans: { name: string; vehicle: nu
   };
 }
 
-/** A match is this many races, one on each course, back to back; the result counts them all. */
-export const LEGS = 2;
-/** The other course, for the second race. */
-export const otherCourse = (course: CourseId): CourseId => (course === 'circuit' ? 'snow' : 'circuit');
-
-/**
- * The next race of the match: the same drivers in the same karts (people keep their pick, bots stay bots), on `course`, waiting for the start. People start at the back again, in a new random order.
- */
-export function nextLeg(prev: Race, course: CourseId, random: (n: number) => number): Race {
+/** Prepare the winning circuit without changing the players or their garage picks. */
+export function prepareGrid(prev: Race, course: CourseId, random: (n: number) => number): Race {
   const track = COURSES[course];
   const people = prev.drivers.filter(d => d.human).length;
   const size = prev.drivers.length;
@@ -120,17 +114,6 @@ export function legOf(race: Race): Round {
     order: standings(race.karts),
     times: race.karts.map(k => (k.finished === null ? null : Math.round((k.finished - COUNTDOWN) * 1000))),
   };
-}
-
-/**
- * The whole match's result for the people: the order over both races (more races finished first, then the lower total
- * time, then the last race's order; see shared/cup.ts), ranked 1..n among the people only. `score`: race points added
- * over both races (first of n karts gets n, last 1, did not finish 0). By seat.
- */
-export function matchResults(first: Round, last: Round, drivers: Driver[]): { seat: number; rank: number; score: number }[] {
-  const points = (round: Round, id: number) => (round.times[id] === null ? 0 : round.order.length - round.order.indexOf(id));
-  const order = cupTable(first, last).map(row => row.id).filter(id => drivers[id].human);
-  return order.map((seat, n) => ({ seat, rank: n + 1, score: points(first, seat) + points(last, seat) })).sort((a, b) => a.seat - b.seat);
 }
 
 /** One step for every kart: people with their input (a bot drives a null one), then bumps between the karts that touch. */

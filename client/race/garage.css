@@ -386,3 +386,17 @@
   .garage-actions { gap: 6px; }
   .lobby-meter { min-height: 0; }
 }
+.course-reveal {
+  position:relative; isolation:isolate; overflow:hidden;
+  width:min(88vw,760px); height:min(68dvh,400px);
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+  gap:clamp(6px,2vh,18px); padding:0 12px 5vh;
+  border:1px solid #96dcff; border-radius:18px;
+  box-shadow:inset 0 0 30px #7fd5ff33,0 0 70px #2975d23d;
+  background:linear-gradient(#09245222,#03102a55 28%,#05152efc);
+}
+.course-reveal img { position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; }
+.course-reveal::before { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(transparent,#04112766 38%,#041127 96%); }
+.course-reveal small { font-size:clamp(11px,2vh,16px); letter-spacing:.22em; text-shadow:0 2px 6px #000; }
+.course-reveal strong { font:italic 1000 min(7vw,10vh,54px)/1.05 system-ui; color:white; text-transform:uppercase; text-shadow:0 4px #10385a,0 0 18px #061327; }
+.course-reveal b { padding:5px 24px; color:#1d2037; background:linear-gradient(#fff5ac,#ffb538); transform:skew(-10deg); }
