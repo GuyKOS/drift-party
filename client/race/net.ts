@@ -9,6 +9,7 @@ import type { Input } from '../../shared/kart';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { packInput, type CourseId, type Driver } from '../../shared/race';
 import { createEndFlow } from '../end-flow';
+import { socketUrl } from './socket-url';
 import type { Lobby, LobbyView } from './garage';
 
 export type RaceState = Extract<ServerMessage, { t: 'state' }>;
@@ -92,7 +93,7 @@ export function connectRace(session: string, look: { vehicle: number; driver: nu
   }>(resolve => {
     let joined = false;
     function connect() {
-      const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+      const ws = new WebSocket(socketUrl('ws'));
       socket = ws;
       const send = (message: ClientMessage) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
       ws.onopen = () => send({ t: 'join', session, token, resume, players, look });

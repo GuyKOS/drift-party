@@ -8,6 +8,7 @@ import { KART } from '../../shared/kart';
 import type { CourseId } from '../../shared/race';
 import { CIRCUIT, SNOW, type Track } from '../../shared/track';
 import { buildKart, type KartModel } from './kart-model';
+import { socketUrl } from './socket-url';
 import './garage.css';
 import { controls, rigDriver, figures, loadDrivers, SPORT_SCALE, SPORT_LIFT, usesSportRig } from './driver-rig';
 // Retired vehicle IDs stay unused so old selections fall back to Crimson.
@@ -722,7 +723,9 @@ export async function garage(renderer: THREE.WebGLRenderer, course: string, trac
     }
     function connect() {
       go.disabled = true;
-      const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/garage-live?track=' + track);
+      const endpoint = socketUrl('garage-live');
+      endpoint.searchParams.set('track', track);
+      const ws = new WebSocket(endpoint);
       practiceSocket = ws;
       const send = () => {
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ vehicle, driver, ready }));
